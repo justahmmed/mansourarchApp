@@ -1,8 +1,7 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { getAuth } from "firebase/auth"; // 👈 شيلنا الزيادات
 import { getFirestore } from "firebase/firestore";
 
-// إعداداتك زي ما هي
 const firebaseConfig = {
   apiKey: "AIzaSyDblpTBNANDJkVPCGXAN4gsDCPiYCZju_A",
   authDomain: "test-9ba27.firebaseapp.com",
@@ -13,9 +12,12 @@ const firebaseConfig = {
   measurementId: "G-1T72SKX1S9"
 };
 
-// تهيئة بسيطة جداً ومضمونة
+// تهيئة التطبيق
 const app = initializeApp(firebaseConfig);
+
+// 👇 ده التغيير: استخدمنا getAuth العادية بدل المعقدة
 const auth = getAuth(app);
+
 const db = getFirestore(app);
 
 export { app, auth, db };

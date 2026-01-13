@@ -1,115 +1,46 @@
-import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
-import {
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
-export default function OtpScreen() {
+export default function ResetOtpScreen() {
   const router = useRouter();
+  const { phone } = useLocalSearchParams();
+  const [otp, setOtp] = useState("");
 
-  const [code, setCode] = useState(["", "", "", "", "", ""]);
-  const inputs = useRef<(TextInput | null)[]>([]);
-
-  const handleChange = (text: string, index: number) => {
-    const newCode = [...code];
-    newCode[index] = text;
-    setCode(newCode);
-
-    if (text && index < 5) {
-      inputs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleConfirm = () => {
-    if (code.some((c) => c === "")) {
-      alert("من فضلك أدخل رمز التحقق كامل");
+  const handleVerify = () => {
+    if (otp.length !== 6) {
+      alert("أدخل كود مكون من 6 أرقام");
       return;
     }
 
-    // هنا بعد التحقق هنوديه لتغيير الباسورد أو الخدمات
-    router.replace("/services");
+    router.replace("/new-password");
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>تأكيد الرقم</Text>
-      <Text style={styles.subtitle}>تم إرسال رمز التحقق إلى رقمك</Text>
+      <Text style={styles.title}>كود التحقق</Text>
+      <Text style={styles.subtitle}>تم إرسال كود إلى {phone}</Text>
 
-      <View style={styles.otpRow}>
-        {code.map((value, i) => (
-          <TextInput
-            key={i}
-            ref={(el) => {
-              inputs.current[i] = el;
-            }}
-            style={styles.otpInput}
-            keyboardType="number-pad"
-            maxLength={1}
-            value={value}
-            onChangeText={(text) => handleChange(text, i)}
-          />
-        ))}
-      </View>
+      <TextInput
+        style={styles.input}
+        keyboardType="number-pad"
+        maxLength={6}
+        value={otp}
+        onChangeText={setOtp}
+      />
 
-      <TouchableOpacity style={styles.button} onPress={handleConfirm}>
+      <TouchableOpacity style={styles.button} onPress={handleVerify}>
         <Text style={styles.buttonText}>تأكيد</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity>
-        <Text style={styles.resend}>لم تستلم الرمز؟ إعادة الإرسال</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#fff",
-    padding: 24,
-    justifyContent: "center",
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  subtitle: {
-    textAlign: "center",
-    color: "#777",
-    marginBottom: 40,
-  },
-  otpRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 30,
-  },
-  otpInput: {
-    width: 45,
-    height: 55,
-    backgroundColor: "#e5e7eb",
-    borderRadius: 10,
-    textAlign: "center",
-    fontSize: 20,
-  },
-  button: {
-    backgroundColor: "#d97706",
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 20,
-  },
-  buttonText: {
-    color: "#fff",
-    textAlign: "center",
-    fontWeight: "bold",
-  },
-  resend: {
-    textAlign: "center",
-    color: "#f97316",
-  },
+  container: { flex: 1, justifyContent: "center", padding: 24 },
+  title: { fontSize: 22, fontWeight: "bold", textAlign: "center" },
+  subtitle: { textAlign: "center", color: "#777", marginBottom: 20 },
+  input: { backgroundColor: "#f1f5f9", padding: 14, borderRadius: 10, textAlign: "center" },
+  button: { backgroundColor: "#d97706", padding: 14, borderRadius: 12, marginTop: 20 },
+  buttonText: { color: "#fff", textAlign: "center", fontWeight: "bold" },
 });

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "408684301237",
+    "project_id": "test-9ba27",
+    "storage_bucket": "test-9ba27.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:408684301237:android:80ab3b5aad946b3cda27fc",
+        "android_client_info": {
+          "package_name": "com.mansour.architecture"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPlX84sXwXMlN4_cptM5-dAGbVJOgLMDU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -61,7 +61,8 @@ export default function MyRequestsScreen() {
         ListEmptyComponent={
             <View style={styles.emptyState}>
                 <Ionicons name="folder-open-outline" size={50} color="#ccc" />
-                <Text style={{ color: "#999", marginTop: 10 }}>لا توجد طلبات حالياً</Text>
+                {/* 👇 ضفت الخط هنا كمان */}
+                <Text style={{ color: "#999", marginTop: 10, fontFamily: 'craft' }}>لا توجد طلبات حالياً</Text>
             </View>
         }
       />
@@ -72,7 +73,10 @@ export default function MyRequestsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F9FAFB", paddingTop: 50 },
   header: { paddingHorizontal: 20, marginBottom: 10 },
-  headerTitle: { fontSize: 24, fontWeight: "bold", color: "#1f2937", textAlign: "right" },
+  
+  // 👇 الخط الجديد للعنوان
+  headerTitle: { fontSize: 24, color: "#1f2937", textAlign: "right", fontFamily: 'craft' },
+  
   card: {
     flexDirection: "row-reverse",
     backgroundColor: "#fff",
@@ -86,9 +90,16 @@ const styles = StyleSheet.create({
     width: 50, height: 50, borderRadius: 25, backgroundColor: "#FFF7ED",
     justifyContent: "center", alignItems: "center"
   },
-  reqTitle: { fontSize: 16, fontWeight: "bold", color: "#333", textAlign: "right" },
-  reqDate: { fontSize: 12, color: "#888", textAlign: "right", marginTop: 2 },
-  reqStatus: { fontSize: 12, fontWeight: "bold", textAlign: "right", marginTop: 5 },
+  
+  // 👇 الخط الجديد لاسم الطلب
+  reqTitle: { fontSize: 16, color: "#333", textAlign: "right", fontFamily: 'craft' },
+  
+  // 👇 الخط الجديد للتاريخ
+  reqDate: { fontSize: 12, color: "#888", textAlign: "right", marginTop: 2, fontFamily: 'craft' },
+  
+  // 👇 الخط الجديد للحالة
+  reqStatus: { fontSize: 12, textAlign: "right", marginTop: 5, fontFamily: 'craft' },
+  
   deleteBtn: { padding: 10 },
   emptyState: { alignItems: "center", marginTop: 50 }
 });

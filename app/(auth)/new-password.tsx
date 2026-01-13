@@ -51,7 +51,7 @@ export default function NewPasswordScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", padding: 24 },
   title: { fontSize: 22, fontWeight: "bold", textAlign: "center", marginBottom: 20 },
-  input: { backgroundColor: "#777777ff", padding: 14, borderRadius: 10, marginBottom: 12 },
+  input: { backgroundColor: "#f1f5f9", padding: 14, borderRadius: 10, marginBottom: 12 },
   button: { backgroundColor: "#d97706", padding: 14, borderRadius: 12 },
   buttonText: { color: "#fff", textAlign: "center", fontWeight: "bold" },
 });

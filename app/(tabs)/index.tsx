@@ -1,129 +1,206 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useRouter } from "expo-router";
-import { doc, getDoc, getFirestore } from "firebase/firestore";
-import { useCallback, useState } from "react";
-import { Image, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-// @ts-ignore
-import { auth } from '../../firebaseConfig';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import {
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from "react-native";
+import { useAuth } from '../ctx';
+// 👇 استدعاءات عشان نجيب الاسم من الداتابيز
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../../firebaseConfig";
 
-const services = [
-  { id: 1, title: "تصميم 3D", desc: "تصور واقعي ثلاثي الأبعاد قبل التنفيذ", icon: "cube-outline" },
-  { id: 2, title: "تصميم 2D", desc: "مخططات هندسية احترافية لكل غرف منزلك", icon: "layers-outline" },
-  { id: 3, title: "استشارة هندسية", desc: "نصائح من خبراء لأفضل استغلال للمساحات", icon: "construct-outline" },
-  { id: 4, title: "معاينة مجانية", desc: "زيارة موقعك لتقييم الاحتياجات والمقاسات", icon: "location-outline" },
-];
+// إعدادات الإشعارات
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [name, setName] = useState("منصور");
-  const [userImage, setUserImage] = useState(null);
+  const { user } = useAuth();
+  const [expoPushToken, setExpoPushToken] = useState('');
+  
+  // 👇 متغير للاسم، بنحط قيمته المبدئية "يا هندسة" لحد ما نجيب الاسم الحقيقي
+  const [displayName, setDisplayName] = useState("يا هندسة");
 
-  useFocusEffect(
-    useCallback(() => {
-      const fetchUserData = async () => {
+  // 👇 الـ useEffect ده بيشتغل أول ما الصفحة تفتح عشان يجيب الاسم
+  useEffect(() => {
+    const fetchUserData = async () => {
+      if (user) {
+        // 1. لو الاسم موجود في البروفايل جاهز، اعرضه
+        if (user.displayName) {
+            setDisplayName(user.displayName);
+        }
+
+        // 2. عشان نتأكد 100%، هنروح نجيبه من الداتابيز (Firestore)
         try {
-          const user = auth.currentUser;
-          if (user) {
-            const db = getFirestore();
-            const docRef = doc(db, "users", user.uid);
-            const docSnap = await getDoc(docRef);
-            if (docSnap.exists()) {
-              const data = docSnap.data();
-              if (data.name) setName(data.name.split(" ")[0]);
-              if (data.image) setUserImage(data.image);
+            const userDocRef = doc(db, "users", user.uid);
+            const userDocSnap = await getDoc(userDocRef);
+            
+            if (userDocSnap.exists()) {
+                const userData = userDocSnap.data();
+                // لو لقينا حقل اسمه name في الداتابيز، نستخدمه هو
+                if (userData.name) {
+                    setDisplayName(userData.name);
+                }
             }
-          }
-        } catch (error) { console.log(error); }
-      };
-      fetchUserData();
-    }, [])
-  );
+        } catch (error) {
+            console.log("Error fetching user name:", error);
+        }
+      }
+    };
 
-  const firstLetter = name ? name.charAt(0) : "م";
+    fetchUserData();
+    
+    // كود الإشعارات زي ما هو
+    registerForPushNotificationsAsync().then(token => {
+        if (token) setExpoPushToken(token);
+    });
+  }, [user]);
+
+  const handleRequestService = (serviceName: string) => {
+    router.push({
+      pathname: '/(tabs)/request',
+      params: { initialService: serviceName }
+    });
+  };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        {/* الهيدر */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/profile')}>
-            <View style={styles.profileCircle}>
-                {userImage ? (
-                    <Image source={{ uri: userImage }} style={styles.profileImg} />
-                ) : (
-                    <Text style={styles.profileChar}>{firstLetter}</Text>
-                )}
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      
+      {/* الهيدر */}
+      <View style={styles.header}>
+        <View>
+            <Text style={styles.greeting}>أهلاً بيك يا،</Text>
+            {/* 👇 هنا الاسم هيتغير أوتوماتيك لاسم العميل */}
+            <Text style={styles.username}>{displayName} 👋</Text>
+        </View>
+        <TouchableOpacity 
+            style={styles.notifBtn} 
+            onPress={() => router.push('/notifications')} 
+        >
+            <Ionicons name="notifications-outline" size={26} color="#333" />
+            <View style={styles.badge} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: 20}}>
+        
+        {/* البانر */}
+        <View style={styles.banner}>
+            <View style={styles.bannerContent}>
+                <Text style={styles.bannerTitle}>صمم بيت أحلامك</Text>
+                <Text style={styles.bannerSub}>احسب تكلفة تشطيب شقتك بالذكاء الاصطناعي</Text>
+                <TouchableOpacity style={styles.bannerBtn} onPress={() => router.push('/estimate')}>
+                    <Text style={styles.bannerBtnText}>احسب التكلفة مجاناً</Text>
+                </TouchableOpacity>
             </View>
-          </TouchableOpacity>
-          <Text style={styles.brandName}>منصور للعمارة</Text>
+            <Ionicons name="home" size={80} color="rgba(255,255,255,0.2)" style={{position: 'absolute', left: -10, bottom: -10}} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          
-          <View style={styles.welcomeSection}>
-            <Text style={styles.welcomeText}>
-              أهلاً {name} <Text style={{ fontSize: 24 }}>👋</Text>
-            </Text>
-            <Text style={styles.subWelcome}>إيه الخدمة اللي محتاجها النهاردة؟</Text>
-          </View>
-
-          <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>خدماتنا</Text>
-          </View>
-
-          <View style={styles.grid}>
-            {services.map((service) => (
-              <View key={service.id} style={styles.card}>
-                <View style={styles.iconContainer}>
-                  {/* @ts-ignore */}
-                  <Ionicons name={service.icon} size={32} color="#d97706" />
+        {/* الخدمات */}
+        <Text style={styles.sectionTitle}>خدماتنا</Text>
+        <View style={styles.servicesGrid}>
+            <TouchableOpacity style={styles.serviceCard} onPress={() => handleRequestService('تصميم 3D')}>
+                <View style={[styles.iconBox, {backgroundColor: '#FFF7ED'}]}>
+                    <Ionicons name="cube-outline" size={28} color="#d97706" />
                 </View>
+                <Text style={styles.serviceTitle}>تصميم 3D</Text>
+                <Text style={styles.serviceDesc}>تصور واقعي</Text>
+            </TouchableOpacity>
 
-                <Text style={styles.cardTitle}>{service.title}</Text>
-                <Text style={styles.cardDesc}>{service.desc}</Text>
+            <TouchableOpacity style={styles.serviceCard} onPress={() => handleRequestService('تصميم 2D')}>
+                <View style={[styles.iconBox, {backgroundColor: '#EFF6FF'}]}>
+                    <Ionicons name="layers-outline" size={28} color="#2563EB" />
+                </View>
+                <Text style={styles.serviceTitle}>تصميم 2D</Text>
+                <Text style={styles.serviceDesc}>مخططات هندسية</Text>
+            </TouchableOpacity>
 
-                <TouchableOpacity 
-                  style={styles.cardButton}
-                  onPress={() => router.push({
-                    pathname: "/request",
-                    params: { serviceName: service.title } 
-                  } as any)}
-                >
-                  <Text style={styles.cardButtonText}>اطلب الخدمة</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
-          <View style={{ height: 40 }} />
-        </ScrollView>
-      </View>
-    </SafeAreaView>
+            <TouchableOpacity style={styles.serviceCard} onPress={() => handleRequestService('معاينة مجانية')}>
+                <View style={[styles.iconBox, {backgroundColor: '#F0FDF4'}]}>
+                    <Ionicons name="location-outline" size={28} color="#16A34A" />
+                </View>
+                <Text style={styles.serviceTitle}>معاينة مجانية</Text>
+                <Text style={styles.serviceDesc}>زيارة الموقع</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.serviceCard} onPress={() => handleRequestService('استشارة هندسية')}>
+                <View style={[styles.iconBox, {backgroundColor: '#FEF2F2'}]}>
+                    <Ionicons name="construct-outline" size={28} color="#DC2626" />
+                </View>
+                <Text style={styles.serviceTitle}>استشارة</Text>
+                <Text style={styles.serviceDesc}>رأي الخبراء</Text>
+            </TouchableOpacity>
+        </View>
+
+      </ScrollView>
+    </View>
   );
 }
 
+// دالة الإشعارات (زي ما هي)
+async function registerForPushNotificationsAsync() {
+  let token;
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'default',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#FF231F7C',
+    });
+  }
+
+  if (Device.isDevice) {
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+    if (finalStatus !== 'granted') return;
+    try {
+        const projectId = Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
+        token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    } catch (e) {
+        token = (await Notifications.getExpoPushTokenAsync()).data;
+    }
+  }
+  return token;
+}
+
 const styles = StyleSheet.create({
-  safeArea: { 
-    flex: 1, 
-    backgroundColor: "#F9FAFB",
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 
-  },
-  container: { flex: 1 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 15 },
-  brandName: { fontSize: 18, fontWeight: "bold", color: "#1f2937" },
-  profileCircle: { width: 45, height: 45, borderRadius: 25, backgroundColor: "#d97706", justifyContent: "center", alignItems: "center", overflow: 'hidden' },
-  profileImg: { width: '100%', height: '100%' },
-  profileChar: { color: "#fff", fontSize: 18, fontWeight: "bold" },
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 20 },
-  welcomeSection: { alignItems: "center", marginBottom: 30, marginTop: 10 },
-  welcomeText: { fontSize: 26, fontWeight: "bold", color: "#1f2937", marginBottom: 5 },
-  subWelcome: { fontSize: 16, color: "#6b7280" },
-  sectionHeader: { flexDirection: 'row-reverse', marginBottom: 15 },
-  sectionTitle: { fontSize: 20, fontWeight: "bold", color: "#374151" },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
-  card: { backgroundColor: "#fff", width: "48%", borderRadius: 16, padding: 16, marginBottom: 16, alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 2, borderWidth: 1, borderColor: "#f3f4f6" },
-  iconContainer: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#FFF7ED", justifyContent: "center", alignItems: "center", marginBottom: 12 },
-  cardTitle: { fontSize: 16, fontWeight: "bold", color: "#1f2937", marginBottom: 8, textAlign: "center" },
-  cardDesc: { fontSize: 12, color: "#6b7280", textAlign: "center", marginBottom: 16, lineHeight: 18, height: 40 },
-  cardButton: { backgroundColor: "#d97706", width: "100%", paddingVertical: 10, borderRadius: 8, alignItems: "center" },
-  cardButtonText: { color: "#fff", fontSize: 12, fontWeight: "bold" },
+  container: { flex: 1, backgroundColor: "#fff", paddingTop: 50, paddingHorizontal: 20 },
+  header: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
+  greeting: { fontSize: 14, color: '#666', fontFamily: 'Craft', textAlign: 'right' },
+  username: { fontSize: 20, color: '#333', fontFamily: 'Craft', textAlign: 'right' },
+  notifBtn: { width: 45, height: 45, backgroundColor: '#f9fafb', borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#eee' },
+  badge: { width: 10, height: 10, backgroundColor: 'red', borderRadius: 5, position: 'absolute', top: 10, right: 10, borderWidth: 2, borderColor: '#fff' },
+  banner: { width: '100%', backgroundColor: '#d97706', borderRadius: 20, padding: 20, flexDirection: 'row-reverse', overflow: 'hidden', marginBottom: 25, elevation: 5, shadowColor: '#d97706', shadowOffset: {width: 0, height: 5}, shadowOpacity: 0.3 },
+  bannerContent: { flex: 1, alignItems: 'flex-end' },
+  bannerTitle: { fontSize: 22, color: '#fff', fontFamily: 'Craft', marginBottom: 5 },
+  bannerSub: { fontSize: 12, color: 'rgba(255,255,255,0.9)', fontFamily: 'Craft', marginBottom: 15, textAlign: 'right' },
+  bannerBtn: { backgroundColor: '#fff', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 8 },
+  bannerBtnText: { color: '#d97706', fontSize: 12, fontFamily: 'Craft' },
+  sectionTitle: { fontSize: 18, color: '#333', fontFamily: 'Craft', marginBottom: 15, textAlign: 'right' },
+  servicesGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 20 },
+  serviceCard: { width: '48%', backgroundColor: '#fff', borderRadius: 15, padding: 15, marginBottom: 15, alignItems: 'center', borderWidth: 1, borderColor: '#f3f4f6', elevation: 2 },
+  iconBox: { width: 50, height: 50, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
+  serviceTitle: { fontSize: 14, color: '#333', fontFamily: 'Craft', marginBottom: 5 },
+  serviceDesc: { fontSize: 11, color: '#888', fontFamily: 'Craft', textAlign: 'center' },
 });

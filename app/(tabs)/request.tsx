@@ -1,205 +1,208 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert, KeyboardAvoidingView, Platform, ScrollView,
-  StyleSheet, Text, TextInput, TouchableOpacity, View
-} from "react-native";
-
-import { addDoc, collection, getFirestore, serverTimestamp } from "firebase/firestore";
-
-// 👇 التعديل السحري هنا: ../../ بدل ../
-// @ts-ignore
-import { app, auth } from '../../firebaseConfig';
-
-const UNIT_TYPES = ["شقة سكنية", "فيلا / دوبلكس", "محل تجاري", "مكتب إداري", "أخرى", "عيادة طبية", "شاليه ساحلي"];
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { db } from '../../firebaseConfig';
+import { useAuth } from '../ctx';
 
 export default function RequestScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams();
-  
-  const [serviceName, setServiceName] = useState("");
-  const [unitType, setUnitType] = useState(UNIT_TYPES[0]);
-  const [area, setArea] = useState("");
-  const [location, setLocation] = useState("");
-  const [notes, setNotes] = useState("");
+  const { user } = useAuth();
+  const params = useLocalSearchParams(); 
+
+  const [serviceName, setServiceName] = useState(''); 
+  const [unitType, setUnitType] = useState('شقة سكنية'); 
+  const [area, setArea] = useState('');
+  const [location, setLocation] = useState('');
+  const [details, setDetails] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (params.serviceName) {
-      setServiceName(params.serviceName as string);
-    } else {
-      setServiceName("تصميم وتشطيب");
+    if (params.initialService) {
+      setServiceName(params.initialService as string);
     }
-  }, [params.serviceName]);
-
+  }, [params]);
 
   const handleSubmit = async () => {
-    if (!area || !location) {
-      Alert.alert("تنبيه", "من فضلك أكمل بيانات المساحة والموقع");
+    if (!serviceName || !area || !location) {
+      Alert.alert("تنبيه", "من فضلك اكتب المساحة والموقع");
       return;
     }
 
     setLoading(true);
 
     try {
-      const user = auth.currentUser;
-      
-      if (!user) {
-        Alert.alert("خطأ", "يجب تسجيل الدخول لإرسال طلب");
-        setLoading(false);
-        return;
-      }
-
-      const db = getFirestore(app);
-
-      const requestData = {
-        userId: user.uid,
-        userName: user.displayName || "مستخدم",
-        phone: user.phoneNumber || "غير مسجل",
-        service: serviceName,
-        projectType: unitType,
+      await addDoc(collection(db, "requests"), {
+        userId: user?.uid,
+        userPhone: user?.phoneNumber || "غير متوفر",
+        serviceType: serviceName, 
+        unitType: unitType,
         area: area,
         location: location,
-        notes: notes,
-        status: 'pending',
-        createdAt: serverTimestamp()
-      };
-
-      await addDoc(collection(db, "requests"), requestData);
+        details: details,
+        status: "قيد المراجعة",
+        createdAt: serverTimestamp(),
+      });
 
       setLoading(false);
 
       Alert.alert(
-        "تم الإرسال بنجاح ✅", 
-        "تم استلام طلبك وسيقوم أحد مهندسينا بالتواصل معك قريباً على رقم هاتفك المسجل.",
-        [
-          { text: "تم", onPress: () => router.replace("/(tabs)") }
-        ]
+        "تم الإرسال 🚀", 
+        "وصلنا طلبك يا هندسة وهنتواصل معاك فوراً",
+        [{ text: "تمام", onPress: () => router.replace('/(tabs)/my-requests') }]
       );
 
-    } catch (error: any) {
+    } catch (error) {
       setLoading(false);
-      Alert.alert("خطأ", "حدث مشكلة أثناء الإرسال: " + error.message);
+      Alert.alert("خطأ", "حصلت مشكلة في الإرسال، جرب تاني");
     }
   };
 
-  return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === "ios" ? "padding" : "height"} 
-      style={{ flex: 1 }}
+  const UnitTypeButton = ({ title }: { title: string }) => (
+    <TouchableOpacity 
+      style={[styles.typeBtn, unitType === title && styles.typeBtnActive]} 
+      onPress={() => setUnitType(title)}
     >
-      <ScrollView contentContainerStyle={styles.container}>
-        
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>طلب خدمة جديدة</Text>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-forward" size={24} color="#333" />
-          </TouchableOpacity>
-        </View>
+      <Text style={[styles.typeText, unitType === title && styles.typeTextActive]}>{title}</Text>
+    </TouchableOpacity>
+  );
 
-        <View style={styles.form}>
-          
-          <Text style={styles.label}>الخدمة المطلوبة</Text>
-          <View style={styles.readOnlyInput}>
-            <Text style={styles.readOnlyText}>{serviceName}</Text>
-            <Ionicons name="construct-outline" size={20} color="#d97706" />
-          </View>
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      {/* الهيدر */}
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backIcon}>
+           <Ionicons name="arrow-forward" size={24} color="#333" />
+        </TouchableOpacity>
+        <Text style={styles.pageTitle}>طلب خدمة جديدة</Text>
+      </View>
 
-          <Text style={styles.label}>نوع الوحدة</Text>
-          <View>
-            <ScrollView 
-              horizontal 
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 0 }}
-              style={{ transform: [{ scaleX: -1 }] }} 
-            >
-              {UNIT_TYPES.map((type) => (
-                <TouchableOpacity
-                  key={type}
-                  style={[
-                    styles.chip,
-                    unitType === type && styles.activeChip,
-                    { transform: [{ scaleX: -1 }] } 
-                  ]}
-                  onPress={() => setUnitType(type)}
-                >
-                  <Text style={[
-                    styles.chipText,
-                    unitType === type && styles.activeChipText
-                  ]}>{type}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
+      {/* 1. خانة الخدمة */}
+      <Text style={styles.label}>الخدمة المطلوبة</Text>
+      <View style={[styles.inputWithIcon, styles.readOnlyContainer]}> 
+        <TextInput
+          style={[styles.input, styles.readOnlyInput]} 
+          value={serviceName}
+          editable={false} 
+          placeholder="اختر الخدمة من القائمة"
+          placeholderTextColor="#d97706"
+        />
+        <Ionicons name="construct" size={22} color="#d97706" style={{ marginLeft: 10 }} />
+      </View>
 
-          <Text style={styles.label}>المساحة التقريبية (م²)</Text>
-          <View style={styles.inputContainer}>
-            <TextInput
-              placeholder="مثال: 150"
-              placeholderTextColor="#999"
-              style={styles.input}
-              keyboardType="numeric"
-              value={area}
-              onChangeText={setArea}
-            />
-          </View>
+      <Text style={styles.label}>نوع الوحدة</Text>
+      <View style={styles.typesContainer}>
+        <UnitTypeButton title="محل تجاري" />
+        <UnitTypeButton title="فيلا / دوبلكس" />
+        <UnitTypeButton title="شقة سكنية" />
+      </View>
 
-          <Text style={styles.label}>موقع المشروع (المدينة / الحي)</Text>
-          <View style={styles.inputContainer}>
-            <TextInput
-              placeholder="مثال: القاهرة الجديدة - التجمع الخامس"
-              placeholderTextColor="#999"
-              style={styles.input}
-              value={location}
-              onChangeText={setLocation}
-            />
-            <Ionicons name="location-outline" size={20} color="#666" style={{marginLeft: 10}} />
-          </View>
+      {/* 2. المساحة */}
+      <Text style={styles.label}>المساحة التقريبية (م²)</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="مثال: 150"
+        placeholderTextColor="#555"
+        keyboardType="numeric"
+        value={area}
+        onChangeText={setArea}
+      />
 
-          <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
-          <TextInput
-            placeholder="اكتب أي تفاصيل مهمة عايز توضحها للمهندس..."
-            placeholderTextColor="#999"
-            style={[styles.input, styles.textArea]}
-            multiline
-            numberOfLines={4}
-            value={notes}
-            onChangeText={setNotes}
-            textAlignVertical="top"
-          />
+      {/* 3. الموقع */}
+      <Text style={styles.label}>موقع المشروع (المدينة / الحي)</Text>
+      <View style={styles.inputWithIcon}>
+        <TextInput
+          style={[styles.input, { borderWidth: 0, marginBottom: 0, flex: 1 }]}
+          placeholder="مثال: القاهرة الجديدة - التجمع الخامس"
+          placeholderTextColor="#555"
+          value={location}
+          onChangeText={setLocation}
+        />
+        <Ionicons name="location-outline" size={20} color="#333" style={{ marginLeft: 10 }} />
+      </View>
 
-          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
-            {loading ? (
-                <ActivityIndicator color="#fff" />
-            ) : (
-                <Text style={styles.submitBtnText}>إرسال الطلب 🚀</Text>
-            )}
-          </TouchableOpacity>
+      {/* 4. التفاصيل */}
+      <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
+      <TextInput
+        style={[styles.input, styles.textArea]}
+        placeholder="...اكتب أي تفاصيل مهمة عايز توضحها للمهندس"
+        placeholderTextColor="#555"
+        multiline
+        numberOfLines={4}
+        value={details}
+        onChangeText={setDetails}
+      />
 
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <TouchableOpacity 
+        style={styles.submitBtn} 
+        onPress={handleSubmit}
+        disabled={loading}
+      >
+        {loading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.submitText}>إرسال الطلب 🚀</Text>
+        )}
+      </TouchableOpacity>
+
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: "#F9FAFB", padding: 20, paddingTop: 50 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 },
-  headerTitle: { fontSize: 24, fontWeight: "bold", color: "#1f2937" },
-  backBtn: { padding: 5, backgroundColor: '#eee', borderRadius: 8 },
-  form: { flex: 1 },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151", marginBottom: 10, marginTop: 15, textAlign: "right" },
-  readOnlyInput: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#FFF7ED', padding: 15, borderRadius: 12, borderWidth: 1, borderColor: '#FED7AA' },
-  readOnlyText: { flex: 1, textAlign: 'right', color: '#d97706', fontWeight: 'bold', fontSize: 16, marginRight: 10 },
-  chip: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: '#e5e7eb', marginLeft: 10, borderWidth: 1, borderColor: 'transparent' },
-  activeChip: { backgroundColor: '#d97706', borderColor: '#d97706' },
-  chipText: { color: '#374151', fontSize: 14 },
-  activeChipText: { color: '#fff', fontWeight: 'bold' },
-  inputContainer: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb', paddingHorizontal: 15 },
-  input: { flex: 1, paddingVertical: 15, textAlign: 'right', fontSize: 16, color: '#333' },
-  textArea: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb', height: 120, padding: 15 },
-  submitBtn: { backgroundColor: "#d97706", padding: 18, borderRadius: 12, alignItems: "center", marginTop: 40, marginBottom: 20, shadowColor: "#d97706", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.3, elevation: 4 },
-  submitBtnText: { color: "#fff", fontSize: 18, fontWeight: "bold" },
+  container: { flexGrow: 1, padding: 20, backgroundColor: '#f9f9f9' },
+  headerRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 25, marginTop: 10 },
+  
+  // 👇 الخط الجديد للعنوان
+  pageTitle: { fontSize: 20, color: '#000', fontFamily: 'craft' },
+  
+  backIcon: { padding: 5, backgroundColor: '#eee', borderRadius: 8 },
+  
+  // 👇 الخط الجديد للعناوين الصغيرة
+  label: { fontSize: 14, color: '#1f2937', marginBottom: 8, textAlign: 'right', marginTop: 10, fontFamily: 'craft' },
+
+  // 👇 الخط الجديد للخانات
+  input: { 
+    backgroundColor: '#fff', 
+    borderWidth: 1, 
+    borderColor: '#e5e7eb', 
+    borderRadius: 10, 
+    padding: 12, 
+    fontSize: 14, // صغرت الخط سنة بسيطة عشان مايبقاش ضخم
+    textAlign: 'right', 
+    marginBottom: 5,
+    color: '#000',
+    fontFamily: 'craft' // 👈 هنا
+  },
+  
+  inputWithIcon: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 10, marginBottom: 5 },
+  
+  readOnlyContainer: {
+    backgroundColor: '#fff', 
+    borderColor: '#d97706', 
+    borderWidth: 1.5,
+  },
+  readOnlyInput: {
+    borderWidth: 0, 
+    marginBottom: 0,
+    flex: 1,
+    color: '#d97706', 
+    opacity: 1,
+    fontFamily: 'craft' // 👈 وهنا
+  },
+
+  typesContainer: { flexDirection: 'row-reverse', justifyContent: 'space-between', marginBottom: 15 },
+  typeBtn: { flex: 1, backgroundColor: '#e5e7eb', paddingVertical: 12, borderRadius: 20, marginHorizontal: 3, alignItems: 'center' },
+  typeBtnActive: { backgroundColor: '#d97706' }, 
+  
+  // 👇 الخط الجديد لأزرار الاختيار
+  typeText: { fontSize: 12, color: '#4b5563', fontFamily: 'craft' },
+  typeTextActive: { color: '#fff' },
+  
+  textArea: { height: 100, textAlignVertical: 'top', marginTop: 5 },
+  submitBtn: { backgroundColor: '#d97706', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 30, elevation: 2 },
+  
+  // 👇 الخط الجديد لزر الإرسال
+  submitText: { color: '#fff', fontSize: 18, fontFamily: 'craft' },
 });

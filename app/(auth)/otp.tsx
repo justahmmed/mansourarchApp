@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -9,16 +10,17 @@ import {
   View
 } from "react-native";
 
-import { signInAnonymously } from "firebase/auth";
-// 👇 استدعاء الدوال عشان نحفظ البيانات
-import { doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
-// @ts-ignore
-import { app, auth } from '../../firebaseConfig'; // تأكد إن app معمول له export في ملف config
+// استدعاءات الفايربيس
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { doc, setDoc, Timestamp } from "firebase/firestore";
+import { auth, db } from "../../firebaseConfig";
+
+// الباسورد السري الموحد
+const SECRET_PASS_SUFFIX = "MansourArch#2025"; 
 
 export default function OtpScreen() {
   const router = useRouter();
-  // 👇 بنستلم الاسم والمحافظة هنا
-  const { verificationId, phoneNumber, name, governorate } = useLocalSearchParams();
+  const { mode, phoneNumber, name, governorate } = useLocalSearchParams();
   
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
@@ -27,6 +29,7 @@ export default function OtpScreen() {
 
   const inputRefs = useRef<Array<any>>([]);
 
+  // العداد التنازلي
   useEffect(() => {
     let interval: any;
     if (timeLeft > 0) {
@@ -39,6 +42,7 @@ export default function OtpScreen() {
     return () => clearInterval(interval);
   }, [timeLeft]);
 
+  // التعامل مع الخانات
   const handleOtpChange = (text: string, index: number) => {
     const newOtp = [...otp];
     newOtp[index] = text;
@@ -58,49 +62,70 @@ export default function OtpScreen() {
       Alert.alert("تنبيه", "من فضلك أدخل الكود كاملاً (6 أرقام)");
       return;
     }
+    
     setLoading(true);
 
-    try {
-      // 1. محاكاة التحقق من الكود
-      if (code === '123456') {
-          
-          // 2. تسجيل دخول (محاكاة)
-          const userCredential = await signInAnonymously(auth);
-          const uid = userCredential.user.uid;
+    // الكود الثابت للتجربة
+    if (code === '123456') {
+        try {
+            const rawPhone = phoneNumber?.toString().replace("+20", "") || ""; 
+            const fakeEmail = `${rawPhone}@mansour-arch.com`;
+            const secretPassword = `${rawPhone}${SECRET_PASS_SUFFIX}`;
 
-          // 3. 👇 حفظ بيانات المستخدم في Firestore لو جاي من صفحة التسجيل
-          if (name) {
-             const db = getFirestore(app);
-             await setDoc(doc(db, "users", uid), {
-               name: name,                // الاسم اللي كتبه
-               phoneNumber: phoneNumber,  // الرقم
-               governorate: governorate,  // المحافظة
-               role: 'user',
-               createdAt: serverTimestamp(),
-             });
-             console.log("تم حفظ بيانات المستخدم بنجاح ✅");
-          }
+            if (mode === "register") {
+                // إنشاء حساب جديد
+                const userCredential = await createUserWithEmailAndPassword(auth, fakeEmail, secretPassword);
+                const user = userCredential.user;
 
-          setLoading(false);
-          // 4. الانتقال للرئيسية
-          router.replace('/(tabs)');
-      } else {
-          await new Promise(resolve => setTimeout(resolve, 500));
-          throw new Error("الكود غير صحيح، جرب 123456");
-      }
+                await updateProfile(user, { displayName: name?.toString() });
 
-    } catch (error: any) {
-      setLoading(false);
-      Alert.alert("خطأ", error.message);
+                await setDoc(doc(db, "users", user.uid), {
+                    name: name,
+                    phoneNumber: phoneNumber,
+                    governorate: governorate,
+                    role: "user",
+                    createdAt: Timestamp.now(),
+                });
+                
+                // وقف التحميل قبل التوجيه
+                setLoading(false);
+                
+                // التوجيه الصريح للتابس
+                router.replace("/(tabs)"); 
+
+            } else {
+                // تسجيل دخول
+                await signInWithEmailAndPassword(auth, fakeEmail, secretPassword);
+                
+                setLoading(false);
+                // التوجيه الصريح للتابس
+                router.replace("/(tabs)");
+            }
+
+        } catch (error: any) {
+            setLoading(false);
+            console.error(error);
+            
+            let msg = error.message;
+            if(error.code === 'auth/wrong-password') msg = "حدث خطأ في النظام (تأكد من البيانات)";
+            if(error.code === 'auth/email-already-in-use') msg = "هذا الحساب موجود بالفعل، حاول تسجيل الدخول";
+            if(error.code === 'auth/user-not-found') msg = "هذا الحساب غير موجود";
+            if(error.code === 'auth/invalid-credential') msg = "بيانات الاعتماد غير صالحة";
+            
+            Alert.alert("خطأ", msg);
+        }
+    } else {
+        setLoading(false);
+        Alert.alert("خطأ", "كود التحقق غير صحيح (جرب 123456)");
     }
   };
 
-  const handleResend = async () => {
+  const handleResend = () => {
     if (!canResend) return;
     setLoading(true);
     setTimeout(() => {
       setLoading(false);
-      Alert.alert("نجاح", "تم إرسال كود جديد!");
+      Alert.alert("تم", "تم إرسال كود جديد (123456)");
       setTimeLeft(30);
       setCanResend(false);
     }, 1000);
@@ -116,7 +141,7 @@ export default function OtpScreen() {
     <SafeAreaView style={styles.container}>
         <View style={styles.header}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-                <Text style={styles.backArrow}>←</Text>
+                <Ionicons name="arrow-forward" size={24} color="#333" />
                 <Text style={styles.backText}>رجوع</Text>
             </TouchableOpacity>
         </View>
@@ -126,7 +151,8 @@ export default function OtpScreen() {
             
           <Text style={styles.title}>تأكيد الرقم</Text>
           <Text style={styles.subtitle}>
-            {phoneNumber ? `تم إرسال رمز التحقق إلى ${phoneNumber}` : 'تم إرسال رمز التحقق إلى رقمك'}
+             تم إرسال رمز التحقق إلى الرقم {"\n"}
+             <Text style={{color: '#d97706'}}>{phoneNumber}</Text>
           </Text>
 
           <View style={styles.otpContainer}>
@@ -140,6 +166,8 @@ export default function OtpScreen() {
                 onChangeText={(text) => handleOtpChange(text, index)}
                 value={digit}
                 autoFocus={index === 0}
+                selectTextOnFocus
+                // cursorColor مش مدعومة في كل نسخ الويب فممكن نشيلها لو عملت مشاكل
               />
             ))}
           </View>
@@ -166,20 +194,19 @@ export default function OtpScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   keyboardView: { flex: 1 },
-  header: { padding: 20, alignItems: 'flex-end' },
-  backButton: { flexDirection: 'row', alignItems: 'center', padding: 10 },
-  backArrow: { fontSize: 24, color: '#333', marginRight: 5, fontWeight: 'bold' },
-  backText: { fontSize: 18, color: '#333', fontWeight: 'bold' },
-  content: { flex: 1, justifyContent: 'center', padding: 24, marginTop: -50 },
-  title: { fontSize: 28, fontWeight: 'bold', color: '#333', marginBottom: 10, textAlign: 'center' },
-  subtitle: { fontSize: 16, color: '#888', marginBottom: 40, textAlign: 'center' },
-  otpContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 40 },
-  otpInput: { width: 45, height: 60, backgroundColor: '#F9F9F9', borderRadius: 12, borderWidth: 1, borderColor: '#eee', fontSize: 24, fontWeight: 'bold', color: '#333', textAlign: 'center' },
-  otpInputFilled: { borderColor: '#FF6B00', backgroundColor: '#FFF0E6' },
-  button: { width: '100%', height: 55, backgroundColor: '#FF6B00', borderRadius: 12, justifyContent: 'center', alignItems: 'center', shadowColor: "#FF6B00", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
-  buttonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  resendContainer: { marginTop: 25, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  resendText: { color: '#666', fontSize: 15 },
-  resendLink: { color: '#FF6B00', fontWeight: 'bold', fontSize: 15 },
+  header: { padding: 20, alignItems: 'flex-end', marginTop: 10 },
+  backButton: { flexDirection: 'row-reverse', alignItems: 'center', padding: 5 },
+  backText: { fontSize: 16, color: '#333', fontFamily: 'Craft', marginRight: 5 },
+  content: { flex: 1, justifyContent: 'center', padding: 24, marginTop: -80 },
+  title: { fontSize: 28, color: '#333', marginBottom: 10, textAlign: 'center', fontFamily: 'Craft' },
+  subtitle: { fontSize: 16, color: '#888', marginBottom: 40, textAlign: 'center', fontFamily: 'Craft', lineHeight: 24 },
+  otpContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 40, direction: 'ltr' },
+  otpInput: { width: 45, height: 60, backgroundColor: '#F9F9F9', borderRadius: 12, borderWidth: 1, borderColor: '#eee', fontSize: 24, color: '#333', textAlign: 'center', fontFamily: 'Craft' },
+  otpInputFilled: { borderColor: '#d97706', backgroundColor: '#FFF7ED' },
+  button: { width: '100%', height: 55, backgroundColor: '#d97706', borderRadius: 12, justifyContent: 'center', alignItems: 'center', shadowColor: "#d97706", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  buttonText: { color: '#fff', fontSize: 18, fontFamily: 'Craft' },
+  resendContainer: { marginTop: 25, flexDirection: 'row-reverse', justifyContent: 'center', alignItems: 'center' },
+  resendText: { color: '#666', fontSize: 14, fontFamily: 'Craft' },
+  resendLink: { color: '#d97706', fontSize: 14, fontFamily: 'Craft' },
   disabledLink: { color: '#aaa' }
 });

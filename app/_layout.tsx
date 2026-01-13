@@ -1,46 +1,67 @@
+import { useFonts } from 'expo-font'; // لاستدعاء الخطوط
 import { Stack, useRouter, useSegments } from "expo-router";
-import { onAuthStateChanged } from "firebase/auth";
-import { useEffect, useState } from "react";
+import * as SplashScreen from 'expo-splash-screen'; // للتحكم في شاشة البداية
+import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
-// @ts-ignore
-import { auth } from '../firebaseConfig';
+import { AuthProvider, useAuth } from "./ctx";
 
-export default function RootLayout() {
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const segments = useSegments();
+// منع شاشة البداية تختفي غير لما الخط يحمل
+SplashScreen.preventAutoHideAsync();
+
+function RootLayoutNav() {
+  const { user, loading } = useAuth();
   const router = useRouter();
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      setLoading(false);
-    });
-    return unsubscribe;
-  }, []);
+  const segments = useSegments();
 
   useEffect(() => {
     if (loading) return;
+
     const inAuthGroup = segments[0] === "(auth)";
 
     if (!user && !inAuthGroup) {
-      // 👇 التعديل هنا: بنقوله روح لصفحة login تحديداً
       router.replace("/(auth)/login");
-    } else if (user && inAuthGroup) {
+    } 
+    else if (user && inAuthGroup) {
       router.replace("/(tabs)");
     }
-  }, [user, segments, loading]);
+  }, [user, loading, segments]);
 
-  if (loading) return (
-    <View style={{flex:1, justifyContent:'center', alignItems:'center', backgroundColor:'#121212'}}>
-      <ActivityIndicator size="large" color="#007AFF" />
-    </View>
-  );
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: '#fff' }}>
+        <ActivityIndicator size="large" color="#d35400" />
+      </View>
+    );
+  }
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="(auth)" />
+      <Stack.Screen name="index" />
     </Stack>
+  );
+}
+
+export default function RootLayout() {
+  // 👇 هنا التحميل بالاسم الجديد البسيط
+  const [fontsLoaded] = useFonts({
+    'craft': require('../assets/fonts/craft.ttf'), 
+  });
+
+  useEffect(() => {
+    if (fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) {
+    return null;
+  }
+
+  return (
+    <AuthProvider>
+      <RootLayoutNav />
+    </AuthProvider>
   );
 }

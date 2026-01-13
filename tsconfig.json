@@ -1,6 +1,9 @@
 {
-  "compilerOptions": {},
   "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "moduleResolution": "bundler"
+  },
   "include": [
     "**/*.ts",
     "**/*.tsx",

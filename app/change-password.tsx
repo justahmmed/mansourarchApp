@@ -9,7 +9,7 @@ import {
 // 👇 استدعاءات الفايربيس الضرورية
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
 // @ts-ignore
-import { auth } from '../firebaseConfig'; // مسار الكونفيج (نقطتين عشان جوه app)
+import { auth } from '../firebaseConfig';
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
@@ -143,9 +143,9 @@ const styles = StyleSheet.create({
   backBtn: {
     padding: 5,
   },
-  title: { fontSize: 20, fontWeight: "bold", color: '#333' },
+  title: { fontSize: 20, color: '#333', fontFamily: 'Craft' },
   form: { padding: 20, marginTop: 10 },
-  label: { fontSize: 14, color: '#666', marginBottom: 8, textAlign: 'right', fontWeight: '600' },
+  label: { fontSize: 14, color: '#666', marginBottom: 8, textAlign: 'right', fontFamily: 'Craft' },
   input: { 
     backgroundColor: "#F9F9F9", 
     padding: 15, 
@@ -154,7 +154,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#eee',
     fontSize: 16,
-    color: '#333'
+    color: '#333',
+    fontFamily: 'Craft'
   },
   btn: { 
     backgroundColor: "#d97706", 
@@ -168,5 +169,5 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 4,
   },
-  btnText: { color: "#fff", fontWeight: "bold", fontSize: 18 },
+  btnText: { color: "#fff", fontSize: 18, fontFamily: 'Craft' },
 });

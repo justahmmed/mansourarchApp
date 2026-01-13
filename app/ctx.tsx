@@ -1,50 +1,40 @@
-import React from 'react';
+import { onAuthStateChanged, User } from "firebase/auth";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { auth } from "../firebaseConfig";
 
 // تعريف شكل البيانات
-const AuthContext = React.createContext({
-  signIn: () => {},
-  signOut: () => {},
-  session: null as string | null,
-  isLoading: true, // بنبدأ بترو عشان نمنع الاستعجال
-});
-
-export function useSession() {
-  const value = React.useContext(AuthContext);
-  if (process.env.NODE_ENV !== 'production') {
-    if (!value) {
-      throw new Error('useSession must be wrapped in a <SessionProvider />');
-    }
-  }
-  return value;
+interface AuthContextType {
+  user: User | null;
+  loading: boolean;
 }
 
-export function SessionProvider(props: React.PropsWithChildren) {
-  const [session, setSession] = React.useState<string | null>(null);
-  // التعديل هنا: بدأنا بـ true عشان نقوله استنى شوية
-  const [isLoading, setIsLoading] = React.useState(true); 
+// إنشاء السياق (Context)
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  loading: true,
+});
 
-  React.useEffect(() => {
-    // بنعمل محاكاة إننا بنشيك على الموبايل (هل فيه يوزر ولا لأ)
-    // وهنديله وقت صغير (100 مللي ثانية) عشان الـ Layout يلحق يتبني
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 100); 
+// المزود (Provider) اللي بيغذي التطبيق كله
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // مراقب حالة المستخدم (داخل ولا خارج)
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   return (
-    <AuthContext.Provider
-      value={{
-        signIn: () => {
-          setSession('user-token');
-        },
-        signOut: () => {
-          setSession(null);
-        },
-        session,
-        isLoading,
-      }}
-    >
-      {props.children}
+    <AuthContext.Provider value={{ user, loading }}>
+      {children}
     </AuthContext.Provider>
   );
 }
+
+// خطاف (Hook) عشان نستخدمه في أي صفحة
+export const useAuth = () => useContext(AuthContext);
