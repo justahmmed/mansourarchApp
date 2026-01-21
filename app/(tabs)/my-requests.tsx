@@ -1,77 +1,130 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { collection, getDocs, query, where } from 'firebase/firestore';
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { db } from '../../firebaseConfig';
-import { useAuth } from '../ctx';
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { collection, deleteDoc, doc, onSnapshot, query, where } from "firebase/firestore";
+import React, { useEffect, useState } from "react";
+import { 
+  ActivityIndicator, 
+  Alert, 
+  FlatList, 
+  RefreshControl, 
+  StyleSheet, 
+  Text, 
+  TouchableOpacity, 
+  View 
+} from "react-native";
+import { db } from "../../firebaseConfig";
+import { useAuth } from "../ctx";
 
-export default function MyRequestsScreen() {
+export default function ServicesScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  
-  // حالة ظهور القائمة المنبثقة
-  const [modalVisible, setModalVisible] = useState(false);
 
-  // قائمة الخدمات
-  const servicesList = [
-    { id: 1, title: 'تصميم 3D', icon: 'cube-outline' },
-    { id: 2, title: 'تصميم 2D', icon: 'layers-outline' },
-    { id: 3, title: 'معاينة مجانية', icon: 'location-outline' },
-    { id: 4, title: 'استشارة هندسية', icon: 'construct-outline' },
-  ];
-
-  const fetchRequests = async () => {
-    if (!user) return;
-    try {
-      const q = query(collection(db, "requests"), where("userId", "==", user.uid));
-      const querySnapshot = await getDocs(q);
-      const data = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-                                      .sort((a: any, b: any) => b.createdAt - a.createdAt); 
-      setRequests(data);
-    } catch (error) {
-      console.log("Error fetching requests:", error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  // 1️⃣ جلب البيانات (تعديل: شيلنا orderBy من الكويري عشان الفايربيس ميزعلش)
+  useEffect(() => {
+    if (!user) {
+        setLoading(false);
+        return;
     }
-  };
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchRequests();
-    }, [user])
-  );
+    // بنجيب الطلبات الخاصة باليوزر ده بس (بدون ترتيب من الداتابيز عشان نتفادى مشكلة الـ Index)
+    const q = query(
+      collection(db, "requests"),
+      where("userId", "==", user.uid)
+    );
 
-  const handleSelectService = (serviceName: string) => {
-    setModalVisible(false); 
-    router.push({
-      pathname: '/(tabs)/request',
-      params: { initialService: serviceName }
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const fetchedRequests = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+
+      // 👇 الترتيب بيتم هنا في الجافاسكريبت (الأحدث فوق)
+      // بنرتب حسب الثواني بتاعت التوقيت
+      fetchedRequests.sort((a: any, b: any) => {
+          const timeA = a.createdAt?.seconds || 0;
+          const timeB = b.createdAt?.seconds || 0;
+          return timeB - timeA;
+      });
+
+      setRequests(fetchedRequests);
+      setLoading(false);
+    }, (error) => {
+      console.log("Error fetching requests:", error);
+      setLoading(false);
     });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  // 2️⃣ دالة الحذف
+  const confirmDelete = (id: string, status: string) => {
+    if (status !== "معلق" && status !== "قيد المراجعة") {
+        Alert.alert("تنبيه", "لا يمكن حذف الطلب لأنه دخل حيز التنفيذ");
+        return;
+    }
+
+    Alert.alert(
+      "إلغاء الطلب",
+      "هل أنت متأكد أنك تريد حذف هذا الطلب نهائياً؟",
+      [
+        { text: "تراجع", style: "cancel" },
+        { 
+          text: "حذف", 
+          style: "destructive", 
+          onPress: async () => {
+            try {
+                await deleteDoc(doc(db, "requests", id));
+            } catch (error) {
+                Alert.alert("خطأ", "حدث خطأ أثناء الحذف");
+            }
+          } 
+        }
+      ]
+    );
   };
 
-  const renderItem = ({ item }: any) => {
-    let statusText = item.status || "قيد المراجعة";
-    if (statusText === "pending") statusText = "قيد المراجعة";
-    const isCompleted = statusText === "مكتمل" || statusText === "completed";
+  // 3️⃣ تحديد ألوان الحالة
+  const getStatusColor = (status: string) => {
+    if (status === 'مكتمل') return { color: '#10b981', bg: '#ecfdf5' }; // أخضر
+    if (status === 'قيد التنفيذ') return { color: '#3b82f6', bg: '#eff6ff' }; // أزرق
+    if (status === 'معلق' || status === 'قيد المراجعة') return { color: '#d97706', bg: '#fff7ed' }; // برتقالي
+    return { color: '#6b7280', bg: '#f3f4f6' }; // رمادي
+  };
+
+  const renderItem = ({ item }: { item: any }) => {
+    const statusStyle = getStatusColor(item.status);
+    
+    const dateString = item.createdAt?.seconds 
+      ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('ar-EG') 
+      : 'الآن';
 
     return (
       <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.serviceTitle}>{item.serviceType || "طلب جديد"}</Text>
-          <View style={[styles.statusBadge, { backgroundColor: isCompleted ? '#d4edda' : '#fff3cd' }]}>
-            <Text style={[styles.statusText, { color: isCompleted ? '#155724' : '#856404' }]}>{statusText}</Text>
+        <View style={styles.iconBox}>
+          <Ionicons name="document-text-outline" size={24} color="#d97706" />
+        </View>
+
+        <View style={{ flex: 1, paddingHorizontal: 10 }}>
+          <Text style={styles.reqTitle}>{item.serviceType || "طلب خدمة"}</Text>
+          <Text style={styles.reqDate}>📅 {dateString}</Text>
+          
+          <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
+             <Text style={[styles.reqStatus, { color: statusStyle.color }]}>
+                {item.status || "قيد المراجعة"}
+             </Text>
           </View>
         </View>
-        <View style={{flexDirection: 'row-reverse', justifyContent: 'space-between', marginBottom: 5}}>
-           <Text style={styles.date}>📅 {item.createdAt?.seconds ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('ar-EG') : 'الآن'}</Text>
-           {item.area && <Text style={styles.areaInfo}>📐 {item.area} م²</Text>}
-        </View>
-        <Text style={styles.details} numberOfLines={2}>{item.details || "لا توجد تفاصيل إضافية"}</Text>
+        
+        {/* زر الحذف يظهر فقط لو الحالة تسمح */}
+        {(item.status === "معلق" || item.status === "قيد المراجعة") && (
+            <TouchableOpacity onPress={() => confirmDelete(item.id, item.status)} style={styles.deleteBtn}>
+            <Ionicons name="trash-outline" size={22} color="#ef4444" />
+            </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -79,103 +132,60 @@ export default function MyRequestsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>سجل طلباتي</Text>
+        <Text style={styles.headerTitle}>طلباتي السابقة 🗂️</Text>
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color="#d97706" style={{ marginTop: 50 }} />
-      ) : requests.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons name="file-tray-outline" size={60} color="#ccc" />
-          <Text style={styles.emptyText}>ليس لديك طلبات سابقة</Text>
-          <Text style={styles.subText}>ابدأ بطلب خدمة جديدة الآن 👇</Text>
+        <View style={styles.center}>
+            <ActivityIndicator size="large" color="#d97706" />
         </View>
       ) : (
         <FlatList
           data={requests}
-          renderItem={renderItem}
           keyExtractor={item => item.id}
-          contentContainerStyle={{ paddingBottom: 100 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchRequests(); }} />}
+          contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+          renderItem={renderItem}
+          refreshControl={
+             <RefreshControl refreshing={refreshing} onRefresh={() => setRefreshing(false)} colors={['#d97706']} />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Ionicons name="folder-open-outline" size={60} color="#ccc" />
+              <Text style={styles.emptyText}>لا توجد طلبات حالياً</Text>
+              <Text style={styles.emptySub}>قدم طلب جديد واستمتع بخدماتنا</Text>
+            </View>
+          }
         />
       )}
-
-      {/* الزرار العائم */}
-      <TouchableOpacity style={styles.fab} onPress={() => setModalVisible(true)}>
-        <Ionicons name="add" size={30} color="white" />
-        <Text style={styles.fabText}>طلب جديد</Text>
-      </TouchableOpacity>
-
-      {/* النافذة المنبثقة (Modal) لاختيار الخدمة */}
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>اختر نوع الخدمة 🏗️</Text>
-            
-            {servicesList.map((service) => (
-              <TouchableOpacity 
-                key={service.id} 
-                style={styles.serviceOption} 
-                onPress={() => handleSelectService(service.title)}
-              >
-                <View style={styles.serviceIconBox}>
-                  <Ionicons name={service.icon as any} size={24} color="#d97706" />
-                </View>
-                <Text style={styles.serviceOptionText}>{service.title}</Text>
-                <Ionicons name="chevron-back" size={20} color="#ccc" />
-              </TouchableOpacity>
-            ))}
-
-            <TouchableOpacity style={styles.closeButton} onPress={() => setModalVisible(false)}>
-              <Text style={styles.closeButtonText}>إلغاء</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9f9f9', padding: 20 },
-  header: { marginBottom: 15, marginTop: 40, alignItems: 'center' },
-  
-  // 👇 الخط الجديد في العنوان
-  headerTitle: { fontSize: 22, color: '#333', fontFamily: 'craft' },
-  
-  card: { backgroundColor: 'white', borderRadius: 12, padding: 15, marginBottom: 15, elevation: 2 },
-  cardHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  
-  // 👇 الخط الجديد في تفاصيل الكارت
-  serviceTitle: { fontSize: 16, color: '#d97706', flex: 1, textAlign: 'right', marginLeft: 10, fontFamily: 'craft' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
-  statusText: { fontSize: 10, fontFamily: 'craft' },
-  date: { fontSize: 12, color: '#888', fontFamily: 'craft' },
-  areaInfo: { fontSize: 12, color: '#555', fontFamily: 'craft' },
-  details: { fontSize: 12, color: '#666', textAlign: 'right', marginTop: 5, fontFamily: 'craft' },
-  
-  // 👇 الخط الجديد في حالة "فارغ"
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', marginTop: 50 },
-  emptyText: { fontSize: 18, color: '#666', marginTop: 10, fontFamily: 'craft' },
-  subText: { fontSize: 14, color: '#999', marginTop: 5, fontFamily: 'craft' },
-  
-  // 👇 الخط الجديد في الزرار العائم
-  fab: { position: 'absolute', bottom: 30, left: 20, backgroundColor: '#d97706', flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 30, elevation: 5 },
-  fabText: { color: 'white', fontSize: 16, marginLeft: 5, fontFamily: 'craft' },
-
-  // 👇 الخط الجديد في المودال
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: 'white', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, minHeight: 300 },
-  modalTitle: { fontSize: 20, textAlign: 'center', marginBottom: 20, color: '#333', fontFamily: 'craft' },
-  serviceOption: { flexDirection: 'row-reverse', alignItems: 'center', paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  serviceIconBox: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff8f0', justifyContent: 'center', alignItems: 'center', marginLeft: 15 },
-  serviceOptionText: { fontSize: 14, color: '#333', flex: 1, textAlign: 'right', fontFamily: 'craft' },
-  closeButton: { marginTop: 20, padding: 15, alignItems: 'center', backgroundColor: '#f0f0f0', borderRadius: 10 },
-  closeButtonText: { color: '#666', fontSize: 16, fontFamily: 'craft' },
+  container: { flex: 1, backgroundColor: "#F9FAFB", paddingTop: 50 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  header: { paddingHorizontal: 20, marginBottom: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  headerTitle: { fontSize: 22, color: "#1f2937", textAlign: "right", fontFamily: 'craft' },
+  card: {
+    flexDirection: "row-reverse",
+    backgroundColor: "#fff",
+    padding: 15,
+    borderRadius: 16,
+    marginBottom: 15,
+    alignItems: "center",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, elevation: 2,
+    borderWidth: 1, borderColor: '#f0f0f0'
+  },
+  iconBox: {
+    width: 50, height: 50, borderRadius: 25, backgroundColor: "#FFF7ED",
+    justifyContent: "center", alignItems: "center", marginLeft: 10
+  },
+  reqTitle: { fontSize: 16, color: "#333", textAlign: "right", fontFamily: 'craft', marginBottom: 4 },
+  reqDate: { fontSize: 12, color: "#888", textAlign: "right", marginBottom: 6, fontFamily: 'craft' },
+  statusBadge: { alignSelf: 'flex-end', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  reqStatus: { fontSize: 11, fontFamily: 'craft', fontWeight: 'bold' },
+  deleteBtn: { padding: 10, backgroundColor: '#FEF2F2', borderRadius: 10, marginRight: 5 },
+  emptyState: { alignItems: "center", marginTop: 80 },
+  emptyText: { color: "#666", marginTop: 15, fontFamily: 'craft', fontSize: 18 },
+  emptySub: { color: "#999", marginTop: 5, fontFamily: 'craft', fontSize: 14 }
 });

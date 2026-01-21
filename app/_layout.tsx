@@ -1,35 +1,45 @@
-import { useFonts } from 'expo-font'; // لاستدعاء الخطوط
+import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from "expo-router";
-import * as SplashScreen from 'expo-splash-screen'; // للتحكم في شاشة البداية
-import { useEffect } from "react";
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AuthProvider, useAuth } from "./ctx";
 
-// منع شاشة البداية تختفي غير لما الخط يحمل
+// منع اختفاء شاشة البداية لحد ما نحمل
 SplashScreen.preventAutoHideAsync();
 
 function RootLayoutNav() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+  
+  // حالة للتأكد إن التطبيق جاهز
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     if (loading) return;
 
     const inAuthGroup = segments[0] === "(auth)";
 
-    if (!user && !inAuthGroup) {
-      router.replace("/(auth)/login");
-    } 
-    else if (user && inAuthGroup) {
+    // ✅ التعديل هنا:
+    // إحنا هنسيب الكود اللي بيدخلك الهوم لو أنت مسجل دخول
+    if (user && inAuthGroup) {
       router.replace("/(tabs)");
-    }
+    } 
+    
+    // ❌ وهنمسح (أو نوقف) الكود اللي كان بيطردك برة لو مش مسجل
+    // عشان ندي فرصة لصفحة الـ OTP تدخلك براحتها
+    // else if (!user && segments[0] !== "(auth)") {
+    //   router.replace("/(auth)/login");
+    // }
+
+    setIsReady(true);
   }, [user, loading, segments]);
 
-  if (loading) {
+  if (loading || !isReady) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: '#fff' }}>
-        <ActivityIndicator size="large" color="#d35400" />
+        <ActivityIndicator size="large" color="#d97706" />
       </View>
     );
   }
@@ -44,9 +54,8 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  // 👇 هنا التحميل بالاسم الجديد البسيط
   const [fontsLoaded] = useFonts({
-    'craft': require('../assets/fonts/craft.ttf'), 
+    'Craft': require('../assets/fonts/Craft.ttf'), 
   });
 
   useEffect(() => {

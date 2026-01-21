@@ -1,105 +1,189 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useRouter } from "expo-router";
+import { collection, deleteDoc, doc, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import React, { useEffect, useState } from "react";
+import { 
+  ActivityIndicator, 
+  Alert, 
+  FlatList, 
+  RefreshControl, 
+  StyleSheet, 
+  Text, 
+  TouchableOpacity, 
+  View 
+} from "react-native";
+import { db } from "../../firebaseConfig"; // تأكد من المسار
+import { useAuth } from "../ctx"; // تأكد من المسار
 
-// بيانات وهمية للطلبات
-const initialRequests = [
-  { id: '1', title: 'تصميم فيلا مودرن', date: '2025-11-20', status: 'جاري التنفيذ', color: '#d97706' },
-  { id: '2', title: 'استشارة هندسية', date: '2025-11-18', status: 'تم الاستلام', color: '#10b981' },
-  { id: '3', title: 'معاينة موقع', date: '2025-11-15', status: 'قيد المراجعة', color: '#6b7280' },
-];
+export default function ServicesScreen() {
+  const { user } = useAuth();
+  const router = useRouter();
+  
+  const [requests, setRequests] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-export default function MyRequestsScreen() {
-  const [requests, setRequests] = useState(initialRequests);
+  // 1️⃣ جلب البيانات (Real-time)
+  useEffect(() => {
+    if (!user) return;
 
-  const confirmDelete = (id: string) => {
+    // بنجيب الطلبات الخاصة باليوزر ده بس، ومرتبة بالأحدث
+    const q = query(
+      collection(db, "requests"),
+      where("userId", "==", user.uid),
+      orderBy("createdAt", "desc")
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const fetchedRequests = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setRequests(fetchedRequests);
+      setLoading(false);
+    }, (error) => {
+      console.log("Error fetching requests:", error);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  // 2️⃣ دالة الحذف
+  const confirmDelete = (id: string, status: string) => {
+    // لو الطلب دخل مرحلة التنفيذ، نمنع حذفه
+    if (status !== "معلق" && status !== "قيد المراجعة") {
+        Alert.alert("تنبيه", "لا يمكن حذف الطلب لأنه دخل حيز التنفيذ");
+        return;
+    }
+
     Alert.alert(
       "إلغاء الطلب",
-      "هل أنت متأكد أنك تريد إلغاء هذا الطلب؟ لا يمكن التراجع عن هذه الخطوة.",
+      "هل أنت متأكد أنك تريد حذف هذا الطلب نهائياً؟",
       [
         { text: "تراجع", style: "cancel" },
         { 
-          text: "نعم، إلغاء", 
+          text: "حذف", 
           style: "destructive", 
-          onPress: () => deleteRequest(id) 
+          onPress: async () => {
+            try {
+                await deleteDoc(doc(db, "requests", id));
+            } catch (error) {
+                Alert.alert("خطأ", "حدث خطأ أثناء الحذف");
+            }
+          } 
         }
       ]
     );
   };
 
-  const deleteRequest = (id: string) => {
-    setRequests(prev => prev.filter(item => item.id !== id));
+  // 3️⃣ تحديد ألوان الحالة
+  const getStatusColor = (status: string) => {
+    if (status === 'مكتمل') return { color: '#10b981', bg: '#ecfdf5' }; // أخضر
+    if (status === 'قيد التنفيذ') return { color: '#3b82f6', bg: '#eff6ff' }; // أزرق
+    if (status === 'معلق' || status === 'قيد المراجعة') return { color: '#d97706', bg: '#fff7ed' }; // برتقالي
+    return { color: '#6b7280', bg: '#f3f4f6' }; // رمادي
+  };
+
+  const renderItem = ({ item }: { item: any }) => {
+    const statusStyle = getStatusColor(item.status);
+    
+    // تحويل التاريخ من Timestamp لنص
+    const dateString = item.createdAt?.seconds 
+      ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('ar-EG') 
+      : 'الآن';
+
+    return (
+      <View style={styles.card}>
+        {/* الأيقونة */}
+        <View style={styles.iconBox}>
+          <Ionicons name="document-text-outline" size={24} color="#d97706" />
+        </View>
+
+        {/* التفاصيل */}
+        <View style={{ flex: 1, paddingHorizontal: 10 }}>
+          <Text style={styles.reqTitle}>{item.serviceType || "طلب خدمة"}</Text>
+          <Text style={styles.reqDate}>📅 {dateString}</Text>
+          
+          <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
+             <Text style={[styles.reqStatus, { color: statusStyle.color }]}>
+                {item.status || "قيد المراجعة"}
+             </Text>
+          </View>
+        </View>
+        
+        {/* زر الحذف */}
+        <TouchableOpacity onPress={() => confirmDelete(item.id, item.status)} style={styles.deleteBtn}>
+          <Ionicons name="trash-outline" size={22} color="#ef4444" />
+        </TouchableOpacity>
+      </View>
+    );
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>طلباتي السابقة</Text>
+        <Text style={styles.headerTitle}>طلباتي السابقة 🗂️</Text>
       </View>
 
-      <FlatList
-        data={requests}
-        keyExtractor={item => item.id}
-        contentContainerStyle={{ padding: 20 }}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.iconBox}>
-                <Ionicons name="document-text-outline" size={24} color="#d97706" />
-            </View>
-            <View style={{ flex: 1, paddingHorizontal: 10 }}>
-                <Text style={styles.reqTitle}>{item.title}</Text>
-                <Text style={styles.reqDate}>{item.date}</Text>
-                <Text style={[styles.reqStatus, { color: item.color }]}>{item.status}</Text>
-            </View>
-            
-            {/* زر الحذف */}
-            <TouchableOpacity onPress={() => confirmDelete(item.id)} style={styles.deleteBtn}>
-                <Ionicons name="trash-outline" size={20} color="#ef4444" />
-            </TouchableOpacity>
-          </View>
-        )}
-        ListEmptyComponent={
+      {loading ? (
+        <View style={styles.center}>
+            <ActivityIndicator size="large" color="#d97706" />
+        </View>
+      ) : (
+        <FlatList
+          data={requests}
+          keyExtractor={item => item.id}
+          contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+          renderItem={renderItem}
+          refreshControl={
+             <RefreshControl refreshing={refreshing} onRefresh={() => setRefreshing(false)} colors={['#d97706']} />
+          }
+          ListEmptyComponent={
             <View style={styles.emptyState}>
-                <Ionicons name="folder-open-outline" size={50} color="#ccc" />
-                {/* 👇 ضفت الخط هنا كمان */}
-                <Text style={{ color: "#999", marginTop: 10, fontFamily: 'craft' }}>لا توجد طلبات حالياً</Text>
+              <Ionicons name="folder-open-outline" size={60} color="#ccc" />
+              <Text style={styles.emptyText}>لا توجد طلبات حالياً</Text>
+              <Text style={styles.emptySub}>قدم طلب جديد واستمتع بخدماتنا</Text>
             </View>
-        }
-      />
+          }
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F9FAFB", paddingTop: 50 },
-  header: { paddingHorizontal: 20, marginBottom: 10 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   
-  // 👇 الخط الجديد للعنوان
-  headerTitle: { fontSize: 24, color: "#1f2937", textAlign: "right", fontFamily: 'craft' },
+  header: { paddingHorizontal: 20, marginBottom: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  headerTitle: { fontSize: 22, color: "#1f2937", textAlign: "right", fontFamily: 'craft' },
   
   card: {
     flexDirection: "row-reverse",
     backgroundColor: "#fff",
     padding: 15,
-    borderRadius: 12,
+    borderRadius: 16,
     marginBottom: 15,
     alignItems: "center",
     shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, elevation: 2,
+    borderWidth: 1, borderColor: '#f0f0f0'
   },
+  
   iconBox: {
     width: 50, height: 50, borderRadius: 25, backgroundColor: "#FFF7ED",
-    justifyContent: "center", alignItems: "center"
+    justifyContent: "center", alignItems: "center", marginLeft: 10
   },
   
-  // 👇 الخط الجديد لاسم الطلب
-  reqTitle: { fontSize: 16, color: "#333", textAlign: "right", fontFamily: 'craft' },
+  reqTitle: { fontSize: 16, color: "#333", textAlign: "right", fontFamily: 'craft', marginBottom: 4 },
+  reqDate: { fontSize: 12, color: "#888", textAlign: "right", marginBottom: 6, fontFamily: 'craft' },
   
-  // 👇 الخط الجديد للتاريخ
-  reqDate: { fontSize: 12, color: "#888", textAlign: "right", marginTop: 2, fontFamily: 'craft' },
+  statusBadge: { alignSelf: 'flex-end', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  reqStatus: { fontSize: 11, fontFamily: 'craft', fontWeight: 'bold' },
   
-  // 👇 الخط الجديد للحالة
-  reqStatus: { fontSize: 12, textAlign: "right", marginTop: 5, fontFamily: 'craft' },
+  deleteBtn: { padding: 10, backgroundColor: '#FEF2F2', borderRadius: 10, marginRight: 5 },
   
-  deleteBtn: { padding: 10 },
-  emptyState: { alignItems: "center", marginTop: 50 }
+  emptyState: { alignItems: "center", marginTop: 80 },
+  emptyText: { color: "#666", marginTop: 15, fontFamily: 'craft', fontSize: 18 },
+  emptySub: { color: "#999", marginTop: 5, fontFamily: 'craft', fontSize: 14 }
 });
