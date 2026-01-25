@@ -1,149 +1,150 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import {
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
+import { 
+  ScrollView, 
+  StyleSheet, 
+  Text, 
+  TouchableOpacity, 
   View
 } from 'react-native';
-import { useAuth } from '../ctx';
+import { doc, onSnapshot } from 'firebase/firestore'; // 👈 عشان نقرأ الاسم Realtime
+import { useAuth } from '../ctx'; 
+import { db } from '../../firebaseConfig';
 
 export default function HomeScreen() {
-  const { user } = useAuth();
   const router = useRouter();
-  const [hasNotifications, setHasNotifications] = useState(false);
+  const { user } = useAuth();
+  const [realName, setRealName] = useState(user?.displayName || "...");
 
-  // الاسم بيجي من بيانات الدخول، لو مش موجود بيكتب "عميلنا المميز"
-  const displayName = user?.displayName || "عميلنا المميز";
-
-  // تريك بسيط عشان نشوف لو فيه إشعارات جديدة (اختياري)
+  // 👇 الكود ده بيجيب الاسم من الداتابيز مباشرة عشان نضمن إنه صح 100%
   useEffect(() => {
-    // ممكن نربطها بالداتابيز لو حابب، أو نسيبها ثابتة دلوقتي
-    // دي مجرد شكل جمالي للنقطة الحمراء
-    setHasNotifications(true); 
-  }, []);
+    if (user?.uid) {
+        const unsub = onSnapshot(doc(db, "users", user.uid), (doc) => {
+            if (doc.exists() && doc.data()?.name) {
+                setRealName(doc.data().name); // بياخد الاسم اللي اتسجل في OTP
+            }
+        });
+        return () => unsub();
+    }
+  }, [user]);
+
+  // مكون الكارت
+  const ServiceCard = ({ title, subTitle, icon, bgColor, route, params }: any) => (
+    <TouchableOpacity 
+      style={styles.card} 
+      onPress={() => router.push(params ? { pathname: route, params } : route)}
+    >
+      <View style={[styles.iconContainer, { backgroundColor: bgColor }]}>
+        {icon}
+      </View>
+      <Text style={styles.cardTitle}>{title}</Text>
+      <Text style={styles.cardSubTitle}>{subTitle}</Text>
+    </TouchableOpacity>
+  );
 
   return (
-    <View style={styles.mainContainer}>
-      <ScrollView 
-        contentContainerStyle={styles.scrollContent} 
-        showsVerticalScrollIndicator={false} // 👈 دي اللي بتخفي شريط السكرول المزعج
-      >
-        
-        {/* الهيدر: الاسم والإشعارات */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>صباح الفل،</Text>
-            <Text style={styles.username}>{displayName}</Text>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      
+      {/* الهيدر: الاسم الحقيقي */}
+      <View style={styles.header}>
+        <View style={styles.welcomeContainer}>
+          <Text style={styles.welcomeText}>أهلاً بيك يا،</Text>
+          <View style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+            {/* هنا الاسم هيظهر زي ما اتكتب في التسجيل بالظبط */}
+            <Text style={styles.userName}>👋 {realName}</Text>
           </View>
-
-          <TouchableOpacity 
-            style={styles.notifBtn} 
-            onPress={() => router.push('/notifications')}
-          >
-            <Ionicons name="notifications-outline" size={24} color="#333" />
-            {hasNotifications && <View style={styles.redDot} />}
-          </TouchableOpacity>
         </View>
+        
+        <TouchableOpacity style={styles.notificationBtn} onPress={() => router.push('/notifications')}>
+          <Ionicons name="notifications-outline" size={24} color="#333" />
+          <View style={styles.redDot} />
+        </TouchableOpacity>
+      </View>
 
-        {/* البانر الإعلاني الكبير */}
-        <View style={styles.banner}>
-          <View style={{flex: 1}}>
-            <Text style={styles.bannerTitle}>شطب شقتك بأحدث التصميمات</Text>
-            <Text style={styles.bannerSub}>خصم خاص 10% لفترة محدودة</Text>
-            <TouchableOpacity 
-              style={styles.bannerBtn} 
-              onPress={() => router.push({ pathname: '/request', params: { initialService: 'تشطيب متكامل' } } as any)}
-            >
-              <Text style={styles.bannerBtnText}>اطلب معاينة</Text>
+      {/* البانر البرتقالي */}
+      <View style={styles.bannerContainer}>
+        <View style={styles.bannerContent}>
+            <Text style={styles.bannerTitle}>صمم بيت أحلامك</Text>
+            <Text style={styles.bannerSubTitle}>احسب تكلفة تشطيب شقتك بالذكاء الاصطناعي</Text>
+            <TouchableOpacity style={styles.calcBtn} onPress={() => router.push('/estimate')}>
+                <Text style={styles.calcBtnText}>احسب التكلفة مجاناً</Text>
             </TouchableOpacity>
-          </View>
-          {/* صورة تعبيرية (ممكن تغير اللينك لأي صورة عندك) */}
-          <Image 
-              source={{ uri: 'https://cdn-icons-png.flaticon.com/512/609/609803.png' }} 
-              style={styles.bannerImg} 
-          />
         </View>
+        <Ionicons name="home" size={120} color="rgba(255,255,255,0.15)" style={styles.bannerIcon} />
+      </View>
 
-        {/* قسم الخدمات */}
-        <Text style={styles.sectionTitle}>خدماتنا المميزة</Text>
-        
-        <View style={styles.servicesGrid}>
-          {/* كارت 1: حساب التكلفة */}
-          <TouchableOpacity 
-            style={styles.serviceCard} 
-            onPress={() => router.push('/estimate')}
-          >
-             <View style={[styles.iconBox, {backgroundColor: '#dcfce7'}]}>
-               <Ionicons name="calculator" size={32} color="#16a34a" />
-             </View>
-             <Text style={styles.serviceText}>حساب تكلفة</Text>
-          </TouchableOpacity>
+      {/* الخدمات */}
+      <Text style={styles.sectionTitle}>خدماتنا</Text>
+      
+      <View style={styles.gridContainer}>
+        <ServiceCard 
+          title="تصميم 3D" 
+          subTitle="تصور واقعي"
+          route="/request"
+          params={{ initialService: 'تصميم 3D' }}
+          bgColor="#FFF7ED"
+          icon={<MaterialCommunityIcons name="cube-outline" size={32} color="#d97706" />}
+        />
+        <ServiceCard 
+          title="تصميم 2D" 
+          subTitle="مخططات هندسية"
+          route="/request"
+          params={{ initialService: 'تصميم 2D' }}
+          bgColor="#EFF6FF"
+          icon={<Ionicons name="layers-outline" size={32} color="#3b82f6" />}
+        />
+        <ServiceCard 
+          title="معاينة مجانية" 
+          subTitle="زيارة الموقع"
+          route="/request"
+          params={{ initialService: 'معاينة مجانية' }}
+          bgColor="#ECFDF5"
+          icon={<Ionicons name="location-outline" size={32} color="#10b981" />}
+        />
+        <ServiceCard 
+          title="استشارة" 
+          subTitle="رأي الخبراء"
+          route="/request"
+          params={{ initialService: 'استشارة هندسية' }}
+          bgColor="#FEF2F2"
+          icon={<Ionicons name="construct-outline" size={32} color="#ef4444" />}
+        />
+      </View>
 
-          {/* كارت 2: طلب جديد */}
-          <TouchableOpacity 
-            style={styles.serviceCard} 
-            onPress={() => router.push('/request')}
-          >
-             <View style={[styles.iconBox, {backgroundColor: '#fff7ed'}]}>
-               <Ionicons name="add-circle" size={32} color="#d97706" />
-             </View>
-             <Text style={styles.serviceText}>طلب جديد</Text>
-          </TouchableOpacity>
-
-          {/* كارت 3: تصميمات */}
-          <TouchableOpacity 
-            style={styles.serviceCard} 
-            onPress={() => router.push({ pathname: '/request', params: { initialService: 'تصميم 3D' } } as any)}
-          >
-             <View style={[styles.iconBox, {backgroundColor: '#e0f2fe'}]}>
-               <Ionicons name="cube" size={32} color="#0284c7" />
-             </View>
-             <Text style={styles.serviceText}>تصميم 3D</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* بانر صغير إضافي (تجميلي) */}
-        <View style={styles.miniBanner}>
-           <Ionicons name="construct" size={24} color="#666" style={{marginLeft: 10}} />
-           <Text style={styles.miniBannerText}>فريق هندسي متكامل في خدمتك</Text>
-        </View>
-
-      </ScrollView>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  mainContainer: { flex: 1, backgroundColor: '#fff' },
-  scrollContent: { padding: 20, paddingTop: 50, paddingBottom: 30 },
-  
-  // Header
-  header: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
-  greeting: { fontSize: 14, fontFamily: 'Craft', color: '#666', textAlign: 'right' },
-  username: { fontSize: 20, fontFamily: 'Craft', color: '#d97706', fontWeight: 'bold', textAlign: 'right' },
-  notifBtn: { width: 45, height: 45, borderRadius: 25, backgroundColor: '#f9f9f9', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#eee' },
-  redDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: 'red', position: 'absolute', top: 10, right: 12, borderWidth: 1, borderColor: '#fff' },
-  
-  // Banner
-  banner: { backgroundColor: '#FFF7ED', borderRadius: 20, padding: 20, flexDirection: 'row-reverse', alignItems: 'center', marginBottom: 30, elevation: 2, shadowColor: '#000', shadowOffset: {width:0, height:2}, shadowOpacity:0.05 },
-  bannerTitle: { fontSize: 16, fontFamily: 'Craft', fontWeight: 'bold', color: '#333', marginBottom: 5, textAlign: 'right' },
-  bannerSub: { fontSize: 12, fontFamily: 'Craft', color: '#d97706', marginBottom: 15, textAlign: 'right' },
-  bannerBtn: { backgroundColor: '#d97706', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 10, alignSelf: 'flex-end' },
-  bannerBtnText: { color: '#fff', fontFamily: 'Craft', fontSize: 12 },
-  bannerImg: { width: 80, height: 80, marginRight: 10, resizeMode: 'contain' },
-
-  // Services
-  sectionTitle: { fontSize: 18, fontFamily: 'Craft', color: '#333', marginBottom: 15, textAlign: 'right' },
-  servicesGrid: { flexDirection: 'row-reverse', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 },
-  serviceCard: { width: '30%', alignItems: 'center', marginBottom: 15 },
-  iconBox: { width: 65, height: 65, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  serviceText: { fontFamily: 'Craft', fontSize: 12, color: '#333', textAlign: 'center' },
-
-  // Mini Banner
-  miniBanner: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#f9fafb', padding: 15, borderRadius: 12, marginTop: 10, borderWidth: 1, borderColor: '#eee' },
-  miniBannerText: { fontFamily: 'Craft', color: '#555', fontSize: 13 }
+  container: { flex: 1, backgroundColor: '#f9f9f9', padding: 20 },
+  header: { 
+    marginTop: 40, marginBottom: 25, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' 
+  },
+  welcomeContainer: { alignItems: 'flex-end' },
+  welcomeText: { fontSize: 14, fontFamily: 'Craft', color: '#666', marginBottom: 2 },
+  userName: { fontSize: 20, fontFamily: 'Craft', color: '#000', fontWeight: 'bold' },
+  notificationBtn: { 
+    width: 45, height: 45, borderRadius: 15, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', 
+    shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 
+  },
+  redDot: { position: 'absolute', top: 10, right: 12, width: 8, height: 8, borderRadius: 4, backgroundColor: 'red', borderWidth: 1, borderColor: '#fff' },
+  bannerContainer: {
+    backgroundColor: '#ea580c', borderRadius: 20, padding: 20, height: 180, position: 'relative', overflow: 'hidden', marginBottom: 30, justifyContent: 'center'
+  },
+  bannerContent: { zIndex: 2, alignItems: 'flex-end' },
+  bannerTitle: { fontSize: 22, color: '#fff', fontFamily: 'Craft', fontWeight: 'bold', marginBottom: 5 },
+  bannerSubTitle: { fontSize: 12, color: 'rgba(255,255,255,0.9)', fontFamily: 'Craft', marginBottom: 20 },
+  calcBtn: { backgroundColor: '#fff', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 10 },
+  calcBtnText: { color: '#ea580c', fontFamily: 'Craft', fontWeight: 'bold', fontSize: 14 },
+  bannerIcon: { position: 'absolute', left: -20, bottom: -20, zIndex: 1 },
+  sectionTitle: { fontSize: 18, fontFamily: 'Craft', fontWeight: 'bold', color: '#333', marginBottom: 15, textAlign: 'right' },
+  gridContainer: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', gap: 15 },
+  card: {
+    width: '47%', backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', marginBottom: 10,
+    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 3
+  },
+  iconContainer: { width: 60, height: 60, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
+  cardTitle: { fontSize: 15, fontFamily: 'Craft', fontWeight: 'bold', color: '#333', marginBottom: 2 },
+  cardSubTitle: { fontSize: 11, fontFamily: 'Craft', color: '#888' }
 });

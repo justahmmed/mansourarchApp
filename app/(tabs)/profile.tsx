@@ -1,13 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { signOut } from 'firebase/auth';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore'; 
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore'; 
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Modal,
-  ScrollView, StyleSheet, Text, TouchableOpacity,
+  Platform, // 👈 استدعاء مهم عشان نفرق بين الويب والموبايل
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
   View
 } from 'react-native';
 import { auth, db } from '../../firebaseConfig';
@@ -27,184 +31,123 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
 
-  // 1️⃣ جلب البيانات بشكل لحظي
   useEffect(() => {
     const currentUser = auth.currentUser;
-    if (!currentUser) {
-        setLoading(false); 
-        return;
-    }
-
-    const unsubscribe = onSnapshot(doc(db, "users", currentUser.uid), (docSnapshot) => {
+    if (currentUser) {
+      const unsubscribe = onSnapshot(doc(db, "users", currentUser.uid), (docSnapshot) => {
         if (docSnapshot.exists()) {
-            setUserData(docSnapshot.data());
+          setUserData(docSnapshot.data());
         } else {
-            setUserData({ 
-                name: currentUser.displayName || "مستخدم جديد",
-                phoneNumber: currentUser.phoneNumber || currentUser.email?.replace('@mansour.app', '')
-            });
+          setUserData({
+            name: currentUser.displayName || "عميلنا الجديد",
+            phoneNumber: currentUser.phoneNumber || currentUser.email,
+            avatarColor: '#d97706',
+            avatarIcon: 'person'
+          });
         }
-        setLoading(false); 
-    }, (error) => {
-        console.log("Error fetching profile:", error);
         setLoading(false);
-    });
-
-    return () => unsubscribe();
+      });
+      return () => unsubscribe();
+    } else {
+      setLoading(false);
+    }
   }, []);
 
-  // 2️⃣ دالة تحديث الأفاتار
   const handleUpdateAvatar = async (avatarItem: any) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
     try {
-      if (auth.currentUser) {
-        const userRef = doc(db, "users", auth.currentUser.uid);
-        await setDoc(userRef, {
-            avatarId: avatarItem.id,
-            avatarColor: avatarItem.color,
-            avatarIcon: avatarItem.icon
-        }, { merge: true });
-        
-        setModalVisible(false); 
-        Alert.alert("✅ تم", "تم تغيير الصورة الشخصية بنجاح!");
-      }
+      await updateDoc(doc(db, "users", currentUser.uid), {
+        avatarColor: avatarItem.color,
+        avatarIcon: avatarItem.icon
+      });
+      setModalVisible(false);
     } catch (error) {
-      console.log(error);
-      Alert.alert("خطأ", "تأكد من اتصال الإنترنت");
+      Alert.alert("تنبيه", "يرجى تعديل البيانات أولاً لإنشاء ملفك الشخصي");
     }
   };
 
-  // 3️⃣ دالة الخروج
+  // 👇 دالة الخروج (المعدلة لتعمل على الويب والموبايل)
   const handleLogout = async () => {
-    Alert.alert("تسجيل الخروج", "هل أنت متأكد أنك تريد الخروج؟", [
+    const performLogout = async () => {
+      try {
+        await signOut(auth);
+        router.replace('/(auth)/login');
+      } catch (error) {
+        console.log(error);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      // 🌐 لو احنا على الويب: استخدم رسالة المتصفح العادية
+      const confirm = window.confirm("هل أنت متأكد أنك تريد تسجيل الخروج؟");
+      if (confirm) {
+        performLogout();
+      }
+    } else {
+      // 📱 لو موبايل: استخدم الـ Alert الشيك
+      Alert.alert("تأكيد الخروج", "هل أنت متأكد أنك تريد تسجيل الخروج؟", [
         { text: "إلغاء", style: "cancel" },
-        { 
-            text: "خروج", 
-            style: "destructive", 
-            onPress: async () => {
-                try {
-                    await signOut(auth);
-                    router.replace("/(auth)/login");
-                } catch (error) {
-                    Alert.alert("خطأ", "حدثت مشكلة أثناء الخروج");
-                }
-            } 
-        }
-    ]);
+        { text: "خروج", style: "destructive", onPress: performLogout }
+      ]);
+    }
   };
 
-  // 👇 التعديل هنا: عكسنا ترتيب الأيقونة والنص عشان يظهروا صح (أيقونة يمين)
   const MenuRow = ({ title, icon, onPress, isDestructive = false }: any) => (
     <TouchableOpacity style={styles.menuRow} onPress={onPress}>
-      
-      {/* الجزء اليمين: النص + الأيقونة */}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={[styles.menuText, isDestructive && { color: '#ef4444' }]}>{title}</Text>
         <Ionicons 
           name={icon} 
           size={22} 
           color={isDestructive ? "#ef4444" : "#333"} 
-          style={{ marginLeft: 15 }} // مسافة بين النص والأيقونة
+          style={{ marginLeft: 15 }} 
         />
+        <Text style={[styles.menuText, isDestructive && { color: '#ef4444' }]}>{title}</Text>
       </View>
-
-      {/* الجزء الشمال: السهم */}
       <Ionicons name="chevron-back" size={20} color="#ccc" />
     </TouchableOpacity>
   );
 
+  if (loading) {
+    return <View style={{flex:1, justifyContent:'center'}}><ActivityIndicator color="#d97706"/></View>;
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={{paddingBottom: 50}}>
-      
-      {/* الهيدر والأفاتار */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => setModalVisible(true)} style={{position: 'relative'}}>
-            <View style={[styles.avatarContainer, { backgroundColor: userData?.avatarColor || '#FFF7ED', borderColor: userData?.avatarColor || '#FED7AA' }]}>
-                <Ionicons name={userData?.avatarIcon || "person"} size={40} color="#fff" />
+        <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.avatarWrapper}>
+            <View style={[styles.avatarContainer, { backgroundColor: userData?.avatarColor || '#d97706' }]}>
+                <Ionicons name={userData?.avatarIcon || "person"} size={45} color="#fff" />
             </View>
-            <View style={styles.editIconBadge}>
-                <Ionicons name="pencil" size={12} color="#fff" />
-            </View>
+            <View style={styles.editBadge}><Ionicons name="pencil" size={12} color="#fff" /></View>
         </TouchableOpacity>
-        
-        {loading ? (
-            <ActivityIndicator color="#d97706" style={{marginTop: 10}} />
-        ) : (
-            <>
-                <Text style={styles.welcomeText}>أهلاً بيك يا،</Text>
-                <Text style={styles.headerTitle}>
-                    {userData?.name || "عميلنا المميز"}
-                </Text>
-                <Text style={styles.subTitle}>
-                    {userData?.phoneNumber || auth.currentUser?.email?.replace('@mansour.app', '')}
-                </Text>
-            </>
-        )}
+        <Text style={styles.welcomeLabel}>أهلاً بيك يا،</Text>
+        <Text style={styles.nameLabel}>{userData?.name || "عميلنا المميز"}</Text>
+        <Text style={styles.phoneLabel}>{userData?.phoneNumber || "رقم غير مسجل"}</Text>
       </View>
 
-      {/* قائمة الإعدادات */}
       <View style={styles.card}>
-        
-        <MenuRow 
-          title="تعديل البيانات" 
-          icon="settings-outline" 
-          onPress={() => router.push('/edit-profile' as any)} 
-        />
-
+        <MenuRow title="تعديل البيانات" icon="settings-outline" onPress={() => router.push('/edit-profile' as any)} />
         <View style={styles.divider} />
-
-        <MenuRow 
-          title="طلباتي السابقة" 
-          icon="document-text-outline" 
-          onPress={() => router.push('/(tabs)/my-requests' as any)} 
-        />
-        
+        <MenuRow title="طلباتي السابقة" icon="document-text-outline" onPress={() => router.push('/(tabs)/my-requests' as any)} />
         <View style={styles.divider} />
-        
-        <MenuRow 
-          title="الإشعارات" 
-          icon="notifications-outline" 
-          onPress={() => router.push('/notifications' as any)} 
-        />
-
+        <MenuRow title="الإشعارات" icon="notifications-outline" onPress={() => router.push('/notifications' as any)} />
         <View style={styles.divider} />
-
-        <MenuRow 
-          title="تغيير كلمة المرور" 
-          icon="lock-closed-outline" 
-          onPress={() => router.push('/change-password' as any)} 
-        />
-
+        <MenuRow title="تغيير كلمة المرور" icon="lock-closed-outline" onPress={() => router.push('/change-password' as any)} />
         <View style={styles.divider} />
-        
-        {/* زرار الخروج */}
-        <MenuRow 
-          title="تسجيل خروج" 
-          icon="log-out-outline" 
-          isDestructive={true}
-          onPress={handleLogout} 
-        />
+        <MenuRow title="تسجيل خروج" icon="log-out-outline" isDestructive={true} onPress={handleLogout} />
       </View>
 
       <Text style={styles.versionText}>الإصدار 1.0.0</Text>
 
-      {/* مودال الأفاتار */}
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
+      <Modal animationType="slide" transparent={true} visible={modalVisible} onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
-                <Text style={styles.modalTitle}>اختر أيقونة تعبر عنك</Text>
+                <Text style={styles.modalTitle}>اختر صورتك الجديدة 🎨</Text>
                 <View style={styles.avatarsGrid}>
                     {AVATARS.map((item) => (
-                        <TouchableOpacity 
-                            key={item.id} 
-                            style={[styles.avatarOption, { backgroundColor: item.color }]}
-                            onPress={() => handleUpdateAvatar(item)}
-                        >
-                            <Ionicons name={item.icon as any} size={30} color="#fff" />
+                        <TouchableOpacity key={item.id} style={[styles.avatarOption, { backgroundColor: item.color }]} onPress={() => handleUpdateAvatar(item)}>
+                            <Ionicons name={item.icon as any} size={32} color="#fff" />
                         </TouchableOpacity>
                     ))}
                 </View>
@@ -214,43 +157,29 @@ export default function ProfileScreen() {
             </View>
         </View>
       </Modal>
-
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f9fafb', padding: 20 },
-  header: { alignItems: 'center', marginBottom: 30, marginTop: 40 },
-  avatarContainer: {
-    width: 90, height: 90, borderRadius: 45,
-    justifyContent: 'center', alignItems: 'center', marginBottom: 15,
-    borderWidth: 3, borderColor: '#fff', 
-    shadowColor: "#000", shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.1, elevation: 5
-  },
-  editIconBadge: {
-    position: 'absolute', bottom: 5, right: 0, 
-    backgroundColor: '#333', width: 28, height: 28, borderRadius: 14,
-    justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff'
-  },
-  welcomeText: { fontSize: 14, color: '#6b7280', fontFamily: 'Craft', marginBottom: 2 },
-  headerTitle: { fontSize: 24, color: '#d97706', fontFamily: 'Craft', marginBottom: 5 },
-  subTitle: { fontSize: 14, color: '#9ca3af', fontFamily: 'Craft' },
-  card: { backgroundColor: 'white', borderRadius: 16, paddingVertical: 5, paddingHorizontal: 5, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
-  
-  // تنسيق الصف نفسه
+  header: { alignItems: 'center', marginTop: 40, marginBottom: 30 },
+  avatarWrapper: { position: 'relative', marginBottom: 15 },
+  avatarContainer: { width: 100, height: 100, borderRadius: 50, justifyContent: 'center', alignItems: 'center', borderWidth: 4, borderColor: '#fff', shadowColor: "#000", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.1, elevation: 5 },
+  editBadge: { position: 'absolute', bottom: 5, right: 0, backgroundColor: '#333', width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff' },
+  welcomeLabel: { fontSize: 14, color: '#6b7280', fontFamily: 'Craft', marginBottom: 5 },
+  nameLabel: { fontSize: 22, color: '#d97706', fontFamily: 'Craft', fontWeight: 'bold', marginBottom: 5 },
+  phoneLabel: { fontSize: 14, color: '#9ca3af', fontFamily: 'Craft' },
+  card: { backgroundColor: 'white', borderRadius: 20, paddingVertical: 5, paddingHorizontal: 5, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
   menuRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 18, paddingHorizontal: 15 },
-  
-  // تنسيق النص
-  menuText: { fontSize: 16, color: '#374151', fontFamily: 'Craft' }, // شلنا الـ marginRight عشان الترتيب الجديد
-  
+  menuText: { fontSize: 16, color: '#374151', fontFamily: 'Craft', textAlign: 'right' },
   divider: { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 15 },
   versionText: { textAlign: 'center', color: '#9ca3af', marginTop: 30, fontSize: 12, fontFamily: 'Craft' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 25, borderTopRightRadius: 25, padding: 25, alignItems: 'center' },
-  modalTitle: { fontSize: 18, fontFamily: 'Craft', marginBottom: 20, color: '#333' },
-  avatarsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 15, marginBottom: 20 },
-  avatarOption: { width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', elevation: 2 },
-  closeBtn: { paddingVertical: 10, paddingHorizontal: 30, backgroundColor: '#f3f4f6', borderRadius: 20 },
-  closeBtnText: { fontFamily: 'Craft', color: '#666' }
+  modalTitle: { fontSize: 18, fontFamily: 'Craft', marginBottom: 25, color: '#333' },
+  avatarsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 20, marginBottom: 25 },
+  avatarOption: { width: 65, height: 65, borderRadius: 35, justifyContent: 'center', alignItems: 'center', elevation: 3 },
+  closeBtn: { paddingVertical: 12, paddingHorizontal: 40, backgroundColor: '#f3f4f6', borderRadius: 15 },
+  closeBtnText: { fontFamily: 'Craft', color: '#666', fontWeight: 'bold' }
 });
