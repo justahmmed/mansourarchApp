@@ -1,106 +1,189 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import auth from '@react-native-firebase/auth';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+  ActivityIndicator, Alert, SafeAreaView, StyleSheet,
+  Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView, Platform, StatusBar
 } from 'react-native';
-import { auth } from '../../firebaseConfig';
+import { LinearGradient } from 'expo-linear-gradient';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const [phone, setPhone] = useState('');
+  
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async () => {
-    if (!phone || !password) {
-      Alert.alert("تنبيه", "برجاء كتابة الرقم وكلمة المرور");
-      return;
+    // 1. تنظيف الرقم
+    let cleanPhone = phoneNumber.replace(/\s/g, '').replace(/-/g, '');
+    
+    if (cleanPhone.startsWith('+20')) {
+        cleanPhone = cleanPhone.replace('+20', '0');
     }
+
+    const cleanPass = password.trim();
+
+    if (!cleanPhone || !cleanPass) {
+        Alert.alert("تنبيه", "من فضلك اكتب رقم الموبايل وكلمة المرور");
+        return;
+    }
+
     setLoading(true);
     try {
-      // تحويل الرقم لإيميل النظام للدخول
-      const fakeEmail = `${phone}@mansour.app`;
-      
-      await signInWithEmailAndPassword(auth, fakeEmail, password);
+      // 2. تحويل الرقم لصيغة الإيميل الوهمي
+      const loginEmail = `${cleanPhone}@mansourapp.com`;
+
+      // 3. محاولة الدخول
+      await auth().signInWithEmailAndPassword(loginEmail, cleanPass);
       
       setLoading(false);
-      // توجيه للهوم مباشرة
-      router.replace('/(tabs)');
+      // التوجيه بيحصل أوتوماتيك من الـ _layout
+      
     } catch (error: any) {
       setLoading(false);
-      Alert.alert("خطأ", "رقم الهاتف أو كلمة المرور غير صحيحة");
+      console.log("Login Error:", error.code);
+      
+      switch (error.code) {
+        case 'auth/user-not-found':
+        case 'auth/invalid-email':
+        case 'auth/invalid-credential':
+             Alert.alert("خطأ في الدخول", "رقم الموبايل أو كلمة المرور غير صحيحة");
+             break;
+        case 'auth/wrong-password':
+             Alert.alert("خطأ", "كلمة المرور غير صحيحة");
+             break;
+        case 'auth/too-many-requests':
+             Alert.alert("تنبيه", "حاولت كتير غلط، استنى دقيقة وجرب تاني");
+             break;
+        case 'auth/network-request-failed':
+             Alert.alert("مشكلة اتصال", "تأكد من الاتصال بالإنترنت");
+             break;
+        default:
+             Alert.alert("خطأ", "حدث خطأ غير متوقع، حاول مرة أخرى");
+      }
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          
-          <View style={{alignItems: 'center', marginTop: 50, marginBottom: 40}}>
-             {/* ممكن تحط اللوجو بتاعك هنا */}
-             <Image source={{uri: 'https://cdn-icons-png.flaticon.com/512/2942/2942544.png'}} style={{width: 80, height: 80, marginBottom: 15}} />
-             <Text style={styles.title}>أهلاً بيك يا هندسة 👋</Text>
-             <Text style={styles.subtitle}>سجل دخول وتابع طلباتك</Text>
-          </View>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient colors={['#000', '#1a1a1a']} style={styles.background}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex:1, justifyContent: 'center'}}>
+        <View style={styles.content}>
+            
+            {/* Header / Logo */}
+            <View style={styles.header}>
+                <View style={styles.iconCircle}>
+                    <MaterialCommunityIcons name="home-city" size={50} color="#D4AF37" />
+                </View>
+                <Text style={styles.title}>أهلاً بيك تاني! 👋</Text>
+                <Text style={styles.subtitle}>سجل دخولك وتابع مشاريعك</Text>
+            </View>
+            
+            <View style={styles.form}>
+                {/* Phone Input */}
+                <View style={styles.inputGroup}>
+                    <Text style={styles.label}>رقم الموبايل</Text>
+                    <View style={styles.inputWrapper}>
+                        <Ionicons name="call-outline" size={20} color="#D4AF37" style={styles.inputIcon} />
+                        <TextInput 
+                            style={styles.input} 
+                            placeholder="01xxxxxxxxx" 
+                            placeholderTextColor="#666"
+                            value={phoneNumber} 
+                            onChangeText={setPhoneNumber} 
+                            keyboardType="phone-pad"
+                        />
+                    </View>
+                </View>
+                
+                {/* Password Input */}
+                <View style={styles.inputGroup}>
+                    <Text style={styles.label}>كلمة المرور</Text>
+                    <View style={styles.inputWrapper}>
+                        <Ionicons name="lock-closed-outline" size={20} color="#D4AF37" style={styles.inputIcon} />
+                        <TextInput 
+                            style={styles.input} 
+                            secureTextEntry={!showPassword} 
+                            value={password} 
+                            onChangeText={setPassword} 
+                            placeholder="********"
+                            placeholderTextColor="#666"
+                        />
+                        <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                            <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={20} color="#666" />
+                        </TouchableOpacity>
+                    </View>
+                </View>
 
-          <View style={styles.form}>
-            <Text style={styles.label}>رقم الموبايل</Text>
-            <TextInput style={styles.input} placeholder="01xxxxxxxxx" keyboardType="phone-pad" value={phone} onChangeText={setPhone} textAlign="right" />
+                {/* Forgot Password */}
+                <TouchableOpacity onPress={() => router.push('/(auth)/forgot')} style={{alignSelf: 'flex-start', marginTop: 5}}>
+                    <Text style={styles.forgotText}>نسيت كلمة المرور؟</Text>
+                </TouchableOpacity>
 
-            <Text style={styles.label}>كلمة المرور</Text>
-            <View style={styles.passwordContainer}>
-                <TextInput
-                style={[styles.input, {borderWidth: 0, marginBottom: 0, flex: 1}]}
-                placeholder="******"
-                secureTextEntry={!showPassword}
-                value={password}
-                onChangeText={setPassword}
-                textAlign="right"
-                />
-                <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{paddingLeft: 10}}>
-                    <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#666" />
+                {/* Login Button */}
+                <TouchableOpacity style={styles.btn} onPress={handleLogin} disabled={loading}>
+                    {loading ? <ActivityIndicator color="#000" /> : <Text style={styles.btnText}>دخول 🚀</Text>}
+                </TouchableOpacity>
+
+                {/* Register Link */}
+                <TouchableOpacity style={styles.registerLink} onPress={() => router.push('/(auth)/register')}>
+                    <Text style={{fontFamily: 'Craft', color: '#888'}}>لسه جديد؟ <Text style={{color: '#D4AF37', fontWeight: 'bold'}}>اعمل حساب</Text></Text>
                 </TouchableOpacity>
             </View>
-
-            <TouchableOpacity style={styles.btn} onPress={handleLogin} disabled={loading}>
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>دخول 🚀</Text>}
-            </TouchableOpacity>
-
-            <TouchableOpacity style={{marginTop: 20, alignItems: 'center'}} onPress={() => router.push('/(auth)/register')}>
-                <Text style={{fontFamily: 'Craft', color: '#666'}}>ليس لديك حساب؟ <Text style={{color: '#d97706', fontWeight: 'bold'}}>سجل الآن</Text></Text>
-            </TouchableOpacity>
-          </View>
-
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </View>
+        </KeyboardAvoidingView>
+      </LinearGradient>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 20 },
-  title: { fontSize: 22, fontFamily: 'Craft', color: '#333', fontWeight: 'bold' },
-  subtitle: { fontSize: 14, fontFamily: 'Craft', color: '#666' },
-  form: { width: '100%' },
-  label: { fontSize: 14, fontFamily: 'Craft', color: '#333', marginBottom: 8, textAlign: 'right', marginTop: 15 },
-  input: { backgroundColor: '#f9f9f9', borderWidth: 1, borderColor: '#eee', borderRadius: 12, padding: 15, fontSize: 16, fontFamily: 'Craft', textAlign: 'right' },
-  passwordContainer: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#f9f9f9', borderWidth: 1, borderColor: '#eee', borderRadius: 12, paddingHorizontal: 15 },
-  btn: { backgroundColor: '#d97706', padding: 18, borderRadius: 15, alignItems: 'center', marginTop: 40 },
-  btnText: { color: '#fff', fontSize: 18, fontFamily: 'Craft', fontWeight: 'bold' }
+  container: { flex: 1, backgroundColor: '#000' },
+  background: { flex: 1, padding: 20, justifyContent: 'center' },
+  content: { width: '100%' },
+  
+  header: { alignItems: 'center', marginBottom: 40 },
+  iconCircle: { width: 100, height: 100, borderRadius: 50, backgroundColor: 'rgba(212, 175, 55, 0.1)', justifyContent: 'center', alignItems: 'center', marginBottom: 20, borderWidth: 1, borderColor: 'rgba(212, 175, 55, 0.3)' },
+  title: { fontSize: 26, fontFamily: 'Craft', color: '#fff', marginBottom: 5, fontWeight: 'bold' },
+  subtitle: { fontSize: 14, fontFamily: 'Craft', color: '#888' },
+
+  form: { gap: 15 },
+  inputGroup: { gap: 8 },
+  label: { fontFamily: 'Craft', textAlign: 'right', color: '#ccc', fontSize: 14, marginRight: 5 },
+  
+  inputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a1a1a',
+    borderRadius: 15,
+    paddingHorizontal: 15,
+    height: 60,
+    borderWidth: 1,
+    borderColor: '#333',
+  },
+  inputIcon: { marginRight: 10 },
+  input: { flex: 1, color: '#fff', fontSize: 16, textAlign: 'right', fontFamily: 'Craft' },
+  
+  forgotText: { color: '#D4AF37', fontFamily: 'Craft', fontSize: 12, textDecorationLine: 'underline' },
+  
+  btn: {
+    backgroundColor: '#D4AF37',
+    height: 60,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 20,
+    shadowColor: '#D4AF37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  btnText: { color: '#000', fontFamily: 'Craft', fontSize: 18, fontWeight: 'bold' },
+  
+  registerLink: { marginTop: 25, alignSelf: 'center' }
 });

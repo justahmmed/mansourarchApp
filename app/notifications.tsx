@@ -1,103 +1,195 @@
-import { Ionicons } from '@expo/vector-icons';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  ActivityIndicator,
-  FlatList,
-  SafeAreaView,
-  StyleSheet,
-  Text,
   View,
-  Image
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  SafeAreaView,
+  RefreshControl,
+  StatusBar,
+  ActivityIndicator
 } from 'react-native';
-import { db } from '../firebaseConfig';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import firestore from '@react-native-firebase/firestore';
+import { useAuth } from './ctx'; // 👈 تأكد من مسار ملف الـ ctx
 
 export default function NotificationsScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  
+  // 1. تعريف الـ State للبيانات الحقيقية
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    // بنجيب الإشعارات مترتبة من الأحدث للأقدم
-    const q = query(collection(db, "notifications"), orderBy("createdAt", "desc"));
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const notes: any[] = [];
-      snapshot.forEach((doc) => {
-        notes.push({ id: doc.id, ...doc.data() });
-      });
+  // 2. دالة جلب البيانات من Firestore
+  const fetchNotifications = useCallback(async () => {
+    if (!user) return;
+    try {
+      const snapshot = await firestore()
+        .collection('notifications')
+        .where('userId', '==', user.uid) // هات تنبيهات المستخدم ده بس
+        .orderBy('createdAt', 'desc')    // الأحدث أولاً
+        .get();
       
-      setNotifications(notes);
-      setLoading(false); // 👈 دي اللي بتوقف التحميل لما البيانات تيجي
-    }, (error) => {
+      const data = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      
+      setNotifications(data);
+    } catch (error) {
       console.log("Error fetching notifications:", error);
-      setLoading(false); // 👈 ولو حصل خطأ برضه نوقف التحميل
-    });
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [user]);
 
-    return () => unsubscribe();
-  }, []);
+  // تشغيل الدالة أول ما الصفحة تفتح
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
 
-  // شكل التحميل
-  if (loading) {
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchNotifications();
+  };
+
+  const getIcon = (type: string) => {
+    switch (type) {
+      case 'order': return 'clipboard-check-outline';
+      case 'promo': return 'ticket-percent-outline';
+      case 'info': return 'lightbulb-on-outline';
+      default: return 'bell-outline';
+    }
+  };
+
+  const renderNotificationItem = ({ item }: { item: any }) => {
+    // 3. تنسيق التاريخ من Firestore Timestamp
+    let timeString = '';
+    if (item.createdAt?.toDate) {
+        timeString = item.createdAt.toDate().toLocaleDateString('ar-EG', {
+            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+    }
+
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#d97706" />
-        <Text style={{marginTop: 10, fontFamily: 'Craft', color: '#666'}}>جاري تحميل الإشعارات...</Text>
-      </View>
+      <TouchableOpacity 
+        style={[styles.notificationCard, !item.isRead && styles.unreadCard]} 
+        activeOpacity={0.8}
+        // ممكن تضيف هنا كود يخلي التنبيه مقروء لما تدوس عليه
+      >
+        <View style={[styles.iconBg, { backgroundColor: item.isRead ? '#252525' : 'rgba(212, 175, 55, 0.15)' }]}>
+          <MaterialCommunityIcons 
+            name={getIcon(item.type) as any} 
+            size={24} 
+            color={item.isRead ? '#666' : '#D4AF37'} 
+          />
+        </View>
+        <View style={styles.textContainer}>
+          <View style={styles.cardHeader}>
+            <Text style={[styles.notifTitle, !item.isRead && styles.unreadTitle]}>{item.title}</Text>
+            {!item.isRead && <View style={styles.unreadDot} />}
+          </View>
+          <Text style={styles.notifBody} numberOfLines={2}>{item.body}</Text>
+          <Text style={styles.notifTime}>{timeString}</Text>
+        </View>
+      </TouchableOpacity>
     );
-  }
+  };
+
+  const renderEmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <View style={styles.emptyIconBg}>
+        <Ionicons name="notifications-off-outline" size={60} color="#333" />
+      </View>
+      <Text style={styles.emptyTitle}>لا توجد تنبيهات</Text>
+      <Text style={styles.emptyDesc}>سنقوم بإخطارك هنا بأحدث العروض وتحديثات طلباتك.</Text>
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>الإشعارات 🔔</Text>
-      </View>
-
-      {notifications.length === 0 ? (
-        // الشكل لو مفيش إشعارات
-        <View style={styles.emptyState}>
-          <Ionicons name="notifications-off-outline" size={80} color="#ccc" />
-          <Text style={styles.emptyText}>لا توجد إشعارات جديدة حالياً</Text>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient colors={['#000', '#1a1a1a']} style={styles.background}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={28} color="#D4AF37" />
+          </TouchableOpacity>
+          <View>
+            <Text style={styles.headerTitle}>التنبيهات</Text>
+            <Text style={styles.headerSubtitle}>تابع آخر التحديثات والعروض</Text>
+          </View>
         </View>
-      ) : (
-        // قائمة الإشعارات
-        <FlatList
-          data={notifications}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ padding: 20 }}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <View style={styles.iconContainer}>
-                 <Ionicons name="megaphone" size={24} color="#d97706" />
-              </View>
-              <View style={{flex: 1}}>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.cardBody}>{item.body}</Text>
-                {item.createdAt && (
-                  <Text style={styles.date}>
-                    {new Date(item.createdAt.seconds * 1000).toLocaleDateString('ar-EG')}
-                  </Text>
-                )}
-              </View>
+
+        {loading ? (
+            <View style={{flex:1, justifyContent:'center', alignItems:'center'}}>
+                <ActivityIndicator size="large" color="#D4AF37" />
             </View>
-          )}
-        />
-      )}
+        ) : (
+            <FlatList
+            data={notifications}
+            renderItem={renderNotificationItem}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={renderEmptyState}
+            refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#D4AF37" />
+            }
+            />
+        )}
+      </LinearGradient>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { padding: 20, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#eee', alignItems: 'center' },
-  title: { fontSize: 20, fontFamily: 'Craft', color: '#333', fontWeight: 'bold' },
+  container: { flex: 1, backgroundColor: '#000' },
+  background: { flex: 1 },
+  header: { padding: 25, paddingTop: 20, flexDirection: 'row', alignItems: 'center', marginTop: 10 },
+  backBtn: { marginRight: 15, width: 40, height: 40, borderRadius: 20, backgroundColor: '#1a1a1a', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#333' },
+  headerTitle: { color: '#fff', fontSize: 26, fontWeight: 'bold', fontFamily: 'Craft' },
+  headerSubtitle: { color: '#666', fontSize: 13, marginTop: 2, fontFamily: 'Craft' },
+  listContent: { paddingHorizontal: 20, paddingBottom: 40 },
   
-  card: { flexDirection: 'row-reverse', backgroundColor: '#fff', padding: 15, borderRadius: 15, marginBottom: 15, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 },
-  iconContainer: { width: 50, height: 50, backgroundColor: '#fff8e1', borderRadius: 25, justifyContent: 'center', alignItems: 'center', marginLeft: 15 },
-  cardTitle: { fontSize: 16, fontFamily: 'Craft', color: '#333', textAlign: 'right', marginBottom: 5, fontWeight: 'bold' },
-  cardBody: { fontSize: 14, fontFamily: 'Craft', color: '#666', textAlign: 'right', lineHeight: 20 },
-  date: { fontSize: 12, fontFamily: 'Craft', color: '#999', textAlign: 'left', marginTop: 10 },
+  notificationCard: {
+    flexDirection: 'row-reverse', // عشان العربي
+    backgroundColor: '#161616',
+    borderRadius: 20,
+    padding: 15,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#252525',
+    alignItems: 'center',
+  },
+  unreadCard: {
+    backgroundColor: '#1c1c1c',
+    borderColor: 'rgba(212, 175, 55, 0.2)',
+  },
+  iconBg: {
+    width: 50,
+    height: 50,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 15, // عشان عكسنا الاتجاه
+  },
+  textContainer: { flex: 1 },
+  cardHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  notifTitle: { color: '#aaa', fontSize: 15, fontWeight: '600', fontFamily: 'Craft', textAlign: 'right' },
+  unreadTitle: { color: '#fff' },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D4AF37' },
+  notifBody: { color: '#666', fontSize: 13, lineHeight: 18, fontFamily: 'Craft', textAlign: 'right' },
+  notifTime: { color: '#444', fontSize: 11, marginTop: 8, fontFamily: 'Craft', textAlign: 'right' },
 
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', marginTop: 50 },
-  emptyText: { fontSize: 16, fontFamily: 'Craft', color: '#999', marginTop: 20 }
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', marginTop: 120, paddingHorizontal: 50 },
+  emptyIconBg: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
+  emptyTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold', fontFamily: 'Craft' },
+  emptyDesc: { color: '#666', fontSize: 14, textAlign: 'center', marginTop: 10, lineHeight: 22, fontFamily: 'Craft' },
 });

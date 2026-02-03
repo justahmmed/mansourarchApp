@@ -34,7 +34,7 @@ function RootLayoutNav() {
     // }
 
     setIsReady(true);
-  }, [user, loading, segments]);
+  }, [user, loading, segments, router]);
 
   if (loading || !isReady) {
     return (

@@ -1,189 +1,178 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { collection, deleteDoc, doc, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import React, { useEffect, useState } from "react";
-import { 
-  ActivityIndicator, 
-  Alert, 
-  FlatList, 
-  RefreshControl, 
-  StyleSheet, 
-  Text, 
-  TouchableOpacity, 
-  View 
-} from "react-native";
-import { db } from "../../firebaseConfig"; // تأكد من المسار
-import { useAuth } from "../ctx"; // تأكد من المسار
+import React from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  SafeAreaView,
+  Dimensions,
+  StatusBar
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+
+const { width } = Dimensions.get('window');
+
+// ✅ نفس قائمة الخدمات المحدثة
+const SERVICES_DATA = [
+  { 
+    id: '1', 
+    title: 'تشطيب متكامل', 
+    desc: 'من الطوب للمفتاح بأعلى جودة',
+    icon: 'home-modern', 
+    color: '#D4AF37' 
+  },
+  { 
+    id: '2', 
+    title: 'تصميم داخلي 3D', 
+    desc: 'شاهد شقتك قبل التنفيذ',
+    icon: 'palette-swatch', 
+    color: '#D4AF37' 
+  },
+  { 
+    id: '3', 
+    title: 'تنسيق حدائق', 
+    desc: 'تصميم وتنفيذ اللاندسكيب',
+    icon: 'leaf', 
+    color: '#D4AF37' 
+  },
+  { 
+    id: '4', 
+    title: 'معاينة مجانية', 
+    desc: 'احجز موعدك (الخميس فقط مجاناً)',
+    icon: 'map-marker-radius', 
+    color: '#D4AF37' 
+  },
+  { 
+    id: '5', 
+    title: 'تصميم 2D', 
+    desc: 'مخططات هندسية دقيقة',
+    icon: 'floor-plan', 
+    color: '#D4AF37' 
+  },
+  { 
+    id: '6', 
+    title: 'استشارات هندسية', 
+    desc: 'حلول ذكية لمساحتك',
+    icon: 'briefcase-account', 
+    color: '#D4AF37' 
+  },
+];
 
 export default function ServicesScreen() {
-  const { user } = useAuth();
   const router = useRouter();
-  
-  const [requests, setRequests] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
-  // 1️⃣ جلب البيانات (Real-time)
-  useEffect(() => {
-    if (!user) return;
-
-    // بنجيب الطلبات الخاصة باليوزر ده بس، ومرتبة بالأحدث
-    const q = query(
-      collection(db, "requests"),
-      where("userId", "==", user.uid),
-      orderBy("createdAt", "desc")
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetchedRequests = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      setRequests(fetchedRequests);
-      setLoading(false);
-    }, (error) => {
-      console.log("Error fetching requests:", error);
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, [user]);
-
-  // 2️⃣ دالة الحذف
-  const confirmDelete = (id: string, status: string) => {
-    // لو الطلب دخل مرحلة التنفيذ، نمنع حذفه
-    if (status !== "معلق" && status !== "قيد المراجعة") {
-        Alert.alert("تنبيه", "لا يمكن حذف الطلب لأنه دخل حيز التنفيذ");
-        return;
-    }
-
-    Alert.alert(
-      "إلغاء الطلب",
-      "هل أنت متأكد أنك تريد حذف هذا الطلب نهائياً؟",
-      [
-        { text: "تراجع", style: "cancel" },
-        { 
-          text: "حذف", 
-          style: "destructive", 
-          onPress: async () => {
-            try {
-                await deleteDoc(doc(db, "requests", id));
-            } catch (error) {
-                Alert.alert("خطأ", "حدث خطأ أثناء الحذف");
-            }
-          } 
-        }
-      ]
-    );
+  const handleRequest = (service: any) => {
+    // 💡 بما أن الحجز من الـ Home، هنرجع للرئيسية
+    router.push('/(tabs)'); 
   };
 
-  // 3️⃣ تحديد ألوان الحالة
-  const getStatusColor = (status: string) => {
-    if (status === 'مكتمل') return { color: '#10b981', bg: '#ecfdf5' }; // أخضر
-    if (status === 'قيد التنفيذ') return { color: '#3b82f6', bg: '#eff6ff' }; // أزرق
-    if (status === 'معلق' || status === 'قيد المراجعة') return { color: '#d97706', bg: '#fff7ed' }; // برتقالي
-    return { color: '#6b7280', bg: '#f3f4f6' }; // رمادي
-  };
-
-  const renderItem = ({ item }: { item: any }) => {
-    const statusStyle = getStatusColor(item.status);
-    
-    // تحويل التاريخ من Timestamp لنص
-    const dateString = item.createdAt?.seconds 
-      ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('ar-EG') 
-      : 'الآن';
-
-    return (
-      <View style={styles.card}>
-        {/* الأيقونة */}
-        <View style={styles.iconBox}>
-          <Ionicons name="document-text-outline" size={24} color="#d97706" />
+  const renderServiceItem = ({ item }: { item: typeof SERVICES_DATA[0] }) => (
+    <TouchableOpacity 
+      style={styles.serviceCard}
+      activeOpacity={0.8}
+      onPress={() => handleRequest(item)}
+    >
+      <LinearGradient
+        colors={['#1a1a1a', '#0f0f0f']}
+        style={styles.cardGradient}
+      >
+        <View style={styles.iconContainer}>
+          <MaterialCommunityIcons name={item.icon as any} size={32} color="#D4AF37" />
         </View>
-
-        {/* التفاصيل */}
-        <View style={{ flex: 1, paddingHorizontal: 10 }}>
-          <Text style={styles.reqTitle}>{item.serviceType || "طلب خدمة"}</Text>
-          <Text style={styles.reqDate}>📅 {dateString}</Text>
-          
-          <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
-             <Text style={[styles.reqStatus, { color: statusStyle.color }]}>
-                {item.status || "قيد المراجعة"}
-             </Text>
-          </View>
+        <Text style={styles.serviceTitle}>{item.title}</Text>
+        <Text style={styles.serviceDesc}>{item.desc}</Text>
+        <View style={styles.cardFooter}>
+          <Text style={styles.moreText}>اطلب الخدمة</Text>
+          <Ionicons name="chevron-back" size={14} color="#D4AF37" />
         </View>
-        
-        {/* زر الحذف */}
-        <TouchableOpacity onPress={() => confirmDelete(item.id, item.status)} style={styles.deleteBtn}>
-          <Ionicons name="trash-outline" size={22} color="#ef4444" />
-        </TouchableOpacity>
-      </View>
-    );
-  };
+      </LinearGradient>
+    </TouchableOpacity>
+  );
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>طلباتي السابقة 🗂️</Text>
-      </View>
-
-      {loading ? (
-        <View style={styles.center}>
-            <ActivityIndicator size="large" color="#d97706" />
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient colors={['#000', '#1a1a1a']} style={styles.background}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>خدماتنا</Text>
+          <Text style={styles.headerSubtitle}>حلول متكاملة لتشطيب وتجهيز منزلك</Text>
         </View>
-      ) : (
+
         <FlatList
-          data={requests}
-          keyExtractor={item => item.id}
-          contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
-          renderItem={renderItem}
-          refreshControl={
-             <RefreshControl refreshing={refreshing} onRefresh={() => setRefreshing(false)} colors={['#d97706']} />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Ionicons name="folder-open-outline" size={60} color="#ccc" />
-              <Text style={styles.emptyText}>لا توجد طلبات حالياً</Text>
-              <Text style={styles.emptySub}>قدم طلب جديد واستمتع بخدماتنا</Text>
-            </View>
-          }
+          data={SERVICES_DATA}
+          renderItem={renderServiceItem}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          columnWrapperStyle={styles.columnWrapper}
         />
-      )}
-    </View>
+      </LinearGradient>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F9FAFB", paddingTop: 50 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: '#000' },
+  background: { flex: 1 },
+  header: { padding: 25, paddingTop: 30 },
+  headerTitle: { color: '#fff', fontSize: 28, fontWeight: 'bold', fontFamily: 'Craft' },
+  headerSubtitle: { color: '#888', fontSize: 14, marginTop: 5, fontFamily: 'Craft' },
+  listContent: { paddingBottom: 100 },
+  columnWrapper: { justifyContent: 'space-between', paddingHorizontal: 20 },
   
-  header: { paddingHorizontal: 20, marginBottom: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  headerTitle: { fontSize: 22, color: "#1f2937", textAlign: "right", fontFamily: 'craft' },
-  
-  card: {
-    flexDirection: "row-reverse",
-    backgroundColor: "#fff",
-    padding: 15,
-    borderRadius: 16,
+  serviceCard: {
+    width: (width - 55) / 2,
     marginBottom: 15,
-    alignItems: "center",
-    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, elevation: 2,
-    borderWidth: 1, borderColor: '#f0f0f0'
+    borderRadius: 24,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#333',
+    elevation: 5,
+    shadowColor: '#D4AF37',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
   },
-  
-  iconBox: {
-    width: 50, height: 50, borderRadius: 25, backgroundColor: "#FFF7ED",
-    justifyContent: "center", alignItems: "center", marginLeft: 10
+  cardGradient: {
+    padding: 20,
+    height: 200,
+    justifyContent: 'space-between',
   },
-  
-  reqTitle: { fontSize: 16, color: "#333", textAlign: "right", fontFamily: 'craft', marginBottom: 4 },
-  reqDate: { fontSize: 12, color: "#888", textAlign: "right", marginBottom: 6, fontFamily: 'craft' },
-  
-  statusBadge: { alignSelf: 'flex-end', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  reqStatus: { fontSize: 11, fontFamily: 'craft', fontWeight: 'bold' },
-  
-  deleteBtn: { padding: 10, backgroundColor: '#FEF2F2', borderRadius: 10, marginRight: 5 },
-  
-  emptyState: { alignItems: "center", marginTop: 80 },
-  emptyText: { color: "#666", marginTop: 15, fontFamily: 'craft', fontSize: 18 },
-  emptySub: { color: "#999", marginTop: 5, fontFamily: 'craft', fontSize: 14 }
+  iconContainer: {
+    width: 55,
+    height: 55,
+    backgroundColor: 'rgba(212, 175, 55, 0.05)',
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  serviceTitle: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    fontFamily: 'Craft'
+  },
+  serviceDesc: {
+    color: '#666',
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 5,
+    fontFamily: 'Craft'
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  moreText: {
+    color: '#D4AF37',
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginRight: 5,
+    fontFamily: 'Craft'
+  },
 });

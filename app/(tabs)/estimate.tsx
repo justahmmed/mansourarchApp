@@ -1,355 +1,332 @@
-import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from 'expo-image-picker';
-import * as ScreenCapture from 'expo-screen-capture'; // 1. استدعاء المكتبة
-import React, { useEffect, useState } from "react";
+import React, { useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from "react-native";
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  TouchableOpacity,
+  SafeAreaView,
+  ActivityIndicator,
+  Dimensions,
+  StatusBar,
+  KeyboardAvoidingView,
+  Platform,
+  Alert
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import firestore from '@react-native-firebase/firestore';
+import { useAuth } from '../ctx';
+
+const { width } = Dimensions.get('window');
 
 export default function EstimateScreen() {
-  const [image, setImage] = useState<string | null>(null);
+  const router = useRouter();
+  const { user } = useAuth();
+  const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [resultModal, setResultModal] = useState(false);
-  
-  // داتا الإدخال اليدوي
-  const [manualArea, setManualArea] = useState('');
-
-  // داتا الحسابات والنتائج
-  const [area, setArea] = useState(0);
-  const [costs, setCosts] = useState({
-    plumbing: 0,
-    plaster: 0,
-    flooring: 0,
-    paints: 0,
-    doors: 0,
-    total: 0
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<null | number>(null);
+   
+  const [formData, setFormData] = useState({
+    area: '',
+    level: 'لوكس',
+    rooms: '2',
+    location: 'القاهرة',
   });
 
-  // 2. تفعيل الحماية لما النتيجة تظهر بس
-  useEffect(() => {
-    const protectScreen = async () => {
-      if (resultModal) {
-        // لو المودال مفتوح، امنع السكرين شوت والريكورد
-        await ScreenCapture.preventScreenCaptureAsync();
-      } else {
-        // لو المودال اتقفل، اسمح بيهم تاني
-        await ScreenCapture.allowScreenCaptureAsync();
+  // ✅ 1. تحديث الأسعار لتكون "سعر أساس" للمعادلة الذكية (أسعار 2026)
+  const finishLevels = [
+    { id: 'لوكس', title: 'تشطيب لوكس', icon: 'home-outlinxe', basePrice: 5000 },
+    { id: 'سوبر لوكس', title: 'سوبر لوكس', icon: 'star-outline', basePrice: 10000 },
+    { id: 'الترا لوكس', title: 'ألترا لوكس VIP', icon: 'diamond-outline', basePrice: 15000 },
+  ];
+
+  // ✅ 2. خوارزمية الذكاء الاصطناعي (Smart AI Pricing Engine)
+  const calculateSmartCost = (areaInput: string, roomsInput: string, levelId: string) => {
+      const area = parseFloat(areaInput);
+      const rooms = parseInt(roomsInput.replace('+', '')) || 1; 
+      const levelObj = finishLevels.find(l => l.id === levelId);
+      const basePrice = levelObj ? levelObj.basePrice : 9000;
+
+      if (!area || isNaN(area)) return 0;
+
+      // تحليل الكثافة (Density Factor)
+      const density = area / rooms; 
+      let densityFactor = 1.0;
+
+      if (density < 25) {
+          densityFactor = 1.15; // زيادة 15% للشقق الصغيرة المزدحمة
+      } else if (density < 35) {
+          densityFactor = 1.08; // زيادة 8%
       }
-    };
 
-    protectScreen();
+      // عامل المساحة (Scale Factor)
+      let scaleFactor = 1.0;
+      if (area > 200) scaleFactor = 0.95; 
 
-    // تنظيف: لو خرج من الصفحة خالص نرجع السماحية
-    return () => {
-      ScreenCapture.allowScreenCaptureAsync();
-    };
-  }, [resultModal]);
+      // نسبة الهادر (Waste Factor)
+      const wasteFactor = 1.05; 
 
-  // دالة اختيار الصورة
-  const pickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: false,
-      quality: 1,
-    });
+      // المعادلة النهائية
+      const totalCost = area * basePrice * densityFactor * scaleFactor * wasteFactor;
 
-    if (!result.canceled) {
-      setImage(result.assets[0].uri);
-      setManualArea('');
+      // تقريب الرقم لأقرب 500 جنيه
+      return Math.ceil(totalCost / 500) * 500;
+  };
+
+  const handleEstimate = () => {
+    if (!formData.area) {
+        Alert.alert("تنبيه", "برجاء إدخال مساحة الوحدة");
+        return;
     }
-  };
-
-  // دالة الحساب
-  const calculateCosts = (inputArea: number) => {
-      const plumbingCost = inputArea * 450;
-      const plasterCost = inputArea * 300;
-      const flooringCost = inputArea * 550;
-      const paintsCost = inputArea * 250;
-      const doorsCost = inputArea * 300;
-      const totalCost = plumbingCost + plasterCost + flooringCost + paintsCost + doorsCost;
-
-      setArea(inputArea);
-      setCosts({
-        plumbing: plumbingCost,
-        plaster: plasterCost,
-        flooring: flooringCost,
-        paints: paintsCost,
-        doors: doorsCost,
-        total: totalCost
-      });
-  };
-
-  // دالة المحاكاة (للصورة)
-  const analyzeImage = () => {
     setLoading(true);
+    
+    // محاكاة التفكير والتحليل
     setTimeout(() => {
-      const randomArea = Math.floor(Math.random() * (180 - 90 + 1)) + 90;
-      calculateCosts(randomArea);
+      const smartTotal = calculateSmartCost(formData.area, formData.rooms, formData.level);
+      setResult(smartTotal);
       setLoading(false);
-      setResultModal(true);
-    }, 2500);
+      setStep(3); 
+    }, 1500);
   };
 
-  // دالة الحساب اليدوي
-  const handleManualCalculate = () => {
-      if (!manualArea) {
-          Alert.alert("تنبيه", "من فضلك اكتب المساحة الأول");
-          return;
-      }
-      
-      const areaNum = parseInt(manualArea);
-      if (isNaN(areaNum) || areaNum <= 0) {
-          Alert.alert("تنبيه", "من فضلك اكتب رقم صحيح");
+  const handleBooking = async () => {
+      if (!user) {
+          Alert.alert("تنبيه", "يجب تسجيل الدخول أولاً لحجز المعاينة", [
+              { text: "تسجيل الدخول", onPress: () => router.push('/(auth)/login') }
+          ]);
           return;
       }
 
-      setLoading(true);
-      setTimeout(() => {
-          calculateCosts(areaNum);
-          setLoading(false);
-          setResultModal(true);
-      }, 1000);
-  };
+      setSaving(true);
+      try {
+          await firestore().collection('requests').add({
+              userId: user.uid,
+              userName: user.displayName || 'عميل التطبيق',
+              userPhone: user.phoneNumber || '',
+              serviceType: `تشطيب ${formData.level}`,
+              area: formData.area,
+              rooms: formData.rooms,
+              totalCost: result, // حفظ السعر الذكي
+              status: 'pending',
+              address: formData.location,
+              createdAt: firestore.FieldValue.serverTimestamp(),
+          });
 
-  const formatMoney = (amount: number) => {
-    return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+          setSaving(false);
+          
+          Alert.alert("تم الحجز بنجاح 🎉", "تم إرسال التقدير للمهندس المختص وسيتم التواصل معك قريباً.", [
+              // ✅ تصحيح المسار هنا كمان عشان يروح للصفحة الصح
+              { text: "عرض الطلب", onPress: () => router.push('/(tabs)/my-requests' as any) }
+          ]);
+
+      } catch (error) {
+          console.log(error);
+          setSaving(false);
+          Alert.alert("خطأ", "حدث مشكلة أثناء الحجز، حاول مرة أخرى.");
+      }
   };
 
   return (
-    <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{flex: 1}}
-    >
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={styles.headerIcon}>
-            <Ionicons name="sparkles" size={40} color="#d97706" />
-        </View>
-        
-        <Text style={styles.title}>مُقدّر التكلفة الذكي</Text>
-        <Text style={styles.subtitle}>
-            ارفع المخطط أو اكتب المساحة وهنحسبلك التكلفة {"\n"}
-            <Text style={{ color: "#d97706", fontFamily: 'Craft' }}>بأسعار السوق المصري 2025</Text>
-        </Text>
-
-        {/* منطقة الرفع */}
-        <TouchableOpacity style={styles.uploadArea} onPress={pickImage}>
-            {image ? (
-                <View style={{ width: '100%', height: '100%', borderRadius: 18, overflow: 'hidden' }}>
-                    <Image source={{ uri: image }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
-                    <View style={styles.changeImageBtn}>
-                        <Text style={{color: '#fff', fontSize: 12, fontFamily: 'Craft'}}>تغيير الصورة</Text>
-                    </View>
-                </View>
-            ) : (
-                <>
-                    <View style={styles.uploadIconCircle}>
-                        <Ionicons name="cloud-upload-outline" size={30} color="#d97706" />
-                    </View>
-                    <Text style={styles.uploadText}>اضغط لرفع صورة المخطط</Text>
-                    <Text style={styles.uploadSubText}>.jpg, .png, .pdf</Text>
-                </>
-            )}
-        </TouchableOpacity>
-
-        {/* فاصل "أو" */}
-        {!image && (
-            <View style={styles.dividerContainer}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>أو اكتب المساحة يدوياً</Text>
-                <View style={styles.dividerLine} />
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient colors={['#000', '#1a1a1a']} style={styles.background}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{flex:1}}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+           
+          {/* Header */}
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>تقدير التكلفة بالذكاء الاصطناعي</Text>
+            <View style={styles.stepIndicator}>
+              {[1, 2, 3].map((s) => (
+                <View key={s} style={[styles.stepDot, step >= s && styles.stepDotActive]} />
+              ))}
             </View>
-        )}
+          </View>
 
-        {/* منطقة الإدخال اليدوي */}
-        {!image && (
-            <View style={styles.manualInputContainer}>
-                <Text style={styles.inputLabel}>مساحة الشقة (متر مربع)</Text>
-                <View style={styles.inputWrapper}>
-                    <TextInput 
-                        style={styles.textInput}
-                        placeholder="مثال: 120"
-                        placeholderTextColor="#ccc"
-                        keyboardType="numeric"
-                        value={manualArea}
-                        onChangeText={setManualArea}
+          {step === 1 && (
+            <View style={styles.stepContainer}>
+              <Text style={styles.sectionTitle}>1. مواصفات الوحدة</Text>
+              
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>المساحة (متر مربع)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="مثلاً: 120"
+                  placeholderTextColor="#666"
+                  keyboardType="numeric"
+                  value={formData.area}
+                  onChangeText={(v) => setFormData({...formData, area: v})}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>عدد الغرف</Text>
+                <View style={styles.roomsContainer}>
+                  {['1', '2', '3', '4+'].map((r) => (
+                    <TouchableOpacity 
+                      key={r} 
+                      style={[styles.roomBtn, formData.rooms === r && styles.activeRoomBtn]}
+                      onPress={() => setFormData({...formData, rooms: r})}
+                    >
+                      <Text style={[styles.roomBtnText, formData.rooms === r && styles.activeRoomBtnText]}>{r}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <TouchableOpacity style={styles.nextBtn} onPress={() => setStep(2)}>
+                <Text style={styles.nextBtnText}>التالي</Text>
+                <Ionicons name="arrow-back" size={20} color="#000" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {step === 2 && (
+            <View style={styles.stepContainer}>
+              <Text style={styles.sectionTitle}>2. مستوى التشطيب</Text>
+              {finishLevels.map((level) => (
+                <TouchableOpacity 
+                  key={level.id} 
+                  style={[styles.levelCard, formData.level === level.id && styles.activeLevelCard]}
+                  onPress={() => setFormData({...formData, level: level.id})}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.iconBox, formData.level === level.id && {backgroundColor: '#000'}]}>
+                    <MaterialCommunityIcons 
+                        name={level.icon as any} 
+                        size={28} 
+                        color={formData.level === level.id ? '#D4AF37' : '#666'} 
                     />
-                    <Text style={styles.unitText}>م²</Text>
+                  </View>
+                  <View style={styles.levelInfo}>
+                    <Text style={[styles.levelTitle, formData.level === level.id && styles.activeLevelText]}>{level.title}</Text>
+                    {/* عرض سعر الأساس */}
+                    <Text style={styles.levelDesc}>يبدأ من {level.basePrice.toLocaleString()} ج.م / للمتر</Text>
+                  </View>
+                  {formData.level === level.id ? (
+                      <Ionicons name="radio-button-on" size={24} color="#000" />
+                  ) : (
+                      <Ionicons name="radio-button-off" size={24} color="#666" />
+                  )}
+                </TouchableOpacity>
+              ))}
+               
+              <View style={styles.btnRow}>
+                <TouchableOpacity style={styles.backBtn} onPress={() => setStep(1)}>
+                  <Text style={styles.backBtnText}>السابق</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.estimateBtn} onPress={handleEstimate}>
+                  {loading ? <ActivityIndicator color="#000" /> : <Text style={styles.estimateBtnText}>تحليل وعرض السعر</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {step === 3 && result && (
+            <View style={styles.resultContainer}>
+              <View style={styles.successIcon}>
+                <MaterialCommunityIcons name="robot-happy-outline" size={60} color="#D4AF37" />
+              </View>
+              
+              <Text style={styles.resultLabel}>التكلفة التقديرية الإجمالية</Text>
+              <Text style={styles.resultValue}>{result.toLocaleString()} ج.م</Text>
+               
+              <View style={styles.detailsCard}>
+                <View style={styles.detailRow}>
+                    <Text style={styles.detailVal}>{formData.level}</Text>
+                    <Text style={styles.detailLabel}>المستوى:</Text>
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.detailRow}>
+                    <Text style={styles.detailVal}>{formData.area} م²</Text>
+                    <Text style={styles.detailLabel}>المساحة:</Text>
                 </View>
                 
-                <TouchableOpacity 
-                    style={[styles.calcBtn, {marginTop: 15, backgroundColor: manualArea ? '#d97706' : '#ccc'}]}
-                    onPress={handleManualCalculate}
-                    disabled={!manualArea || loading}
-                >
-                     {loading ? (
-                        <ActivityIndicator color="#fff" />
-                    ) : (
-                        <Text style={styles.calcBtnText}>احسب التكلفة فوراً</Text>
-                    )}
-                </TouchableOpacity>
-            </View>
-        )}
-
-        {/* زرار التحليل */}
-        {image && (
-            <TouchableOpacity 
-                style={[styles.calcBtn, loading && {backgroundColor: '#ccc'}]}
-                onPress={analyzeImage}
-                disabled={loading}
-            >
-                {loading ? (
-                    <View style={{flexDirection: 'row', alignItems: 'center'}}>
-                        <ActivityIndicator color="#fff" style={{marginRight: 10}} />
-                        <Text style={styles.calcBtnText}>جاري تحليل الأبعاد...</Text>
-                    </View>
-                ) : (
-                    <Text style={styles.calcBtnText}>تحليل الصورة وتقدير التكلفة</Text>
-                )}
-            </TouchableOpacity>
-        )}
-
-        {/* المودال */}
-        <Modal
-            animationType="slide"
-            transparent={true}
-            visible={resultModal}
-            onRequestClose={() => setResultModal(false)}
-        >
-            <View style={styles.modalOverlay}>
-                <View style={styles.modalContent}>
-                    <View style={styles.modalHeader}>
-                        <Text style={styles.modalTitle}>نتيجة التقدير المبدئي</Text>
-                        <TouchableOpacity onPress={() => setResultModal(false)}>
-                            <Ionicons name="close-circle" size={30} color="#666" />
-                        </TouchableOpacity>
-                    </View>
-
-                    <ScrollView showsVerticalScrollIndicator={false}>
-                        {/* الملخص */}
-                        <View style={styles.summaryBox}>
-                            <View style={styles.summaryItem}>
-                                <Text style={styles.summaryLabel}>المساحة المحسوبة</Text>
-                                <Text style={styles.summaryValue}>{area} م²</Text>
-                            </View>
-                            <View style={[styles.summaryItem, {borderLeftWidth: 1, borderLeftColor: '#eee'}]}>
-                                <Text style={styles.summaryLabel}>نوع التشطيب</Text>
-                                <Text style={styles.summaryValue}>ألترا مودرن</Text>
-                            </View>
-                        </View>
-
-                        {/* التكاليف */}
-                        <Text style={styles.sectionTitle}>تفاصيل التكلفة (تقريبي)</Text>
-                        
-                        <View style={styles.costRow}>
-                            <Text style={styles.costLabel}>تأسيس سباكة وكهرباء</Text>
-                            <Text style={styles.costValue}>{formatMoney(costs.plumbing)} ج.م</Text>
-                        </View>
-                        <View style={styles.costRow}>
-                            <Text style={styles.costLabel}>محارة وجبس بورد</Text>
-                            <Text style={styles.costValue}>{formatMoney(costs.plaster)} ج.م</Text>
-                        </View>
-                        <View style={styles.costRow}>
-                            <Text style={styles.costLabel}>أرضيات وسيراميك</Text>
-                            <Text style={styles.costValue}>{formatMoney(costs.flooring)} ج.م</Text>
-                        </View>
-                        <View style={styles.costRow}>
-                            <Text style={styles.costLabel}>دهانات وديكور</Text>
-                            <Text style={styles.costValue}>{formatMoney(costs.paints)} ج.م</Text>
-                        </View>
-                        <View style={[styles.costRow, { borderBottomWidth: 0 }]}>
-                            <Text style={styles.costLabel}>أبواب وشبابيك</Text>
-                            <Text style={styles.costValue}>{formatMoney(costs.doors)} ج.م</Text>
-                        </View>
-
-                        {/* الإجمالي */}
-                        <View style={styles.totalBox}>
-                            <Text style={styles.totalLabel}>إجمالي التكلفة المتوقعة</Text>
-                            <Text style={styles.totalValue}>{formatMoney(costs.total)} ج.م</Text>
-                            <Text style={styles.note}>* الأسعار استرشادية وقد تختلف بعد المعاينة</Text>
-                        </View>
-
-                        <TouchableOpacity 
-                            style={styles.actionBtn}
-                            onPress={() => setResultModal(false)}
-                        >
-                            <Text style={styles.actionBtnText}>طلب معاينة وتسعير نهائي</Text>
-                        </TouchableOpacity>
-                    </ScrollView>
+                <View style={styles.aiBadge}>
+                    <Text style={styles.aiText}>تم التحليل بواسطة AI Mansour.Arch</Text>
+                    <Ionicons name="sparkles" size={12} color="#D4AF37" />
                 </View>
+              </View>
+
+              <Text style={styles.disclaimer}>* هذه التكلفة تقريبية شاملة الخامات والمصنعيات.</Text>
+
+              <TouchableOpacity 
+                style={styles.consultBtn}
+                onPress={handleBooking} 
+                disabled={saving}
+              >
+                {saving ? (
+                    <ActivityIndicator color="#000" />
+                ) : (
+                    <Text style={styles.consultBtnText}>تأكيد وحجز المعاينة</Text>
+                )}
+              </TouchableOpacity>
+               
+              <TouchableOpacity style={styles.resetBtn} onPress={() => {setStep(1); setResult(null);}}>
+                <Text style={styles.resetBtnText}>حساب مساحة أخرى</Text>
+                <Ionicons name="refresh" size={16} color="#666" />
+              </TouchableOpacity>
             </View>
-        </Modal>
+          )}
 
         </ScrollView>
-    </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </LinearGradient>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: "#F9FAFB", paddingTop: 60, paddingHorizontal: 20, paddingBottom: 40, alignItems: 'center' },
-  headerIcon: { width: 80, height: 80, backgroundColor: "#FFF7ED", borderRadius: 25, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
-  
-  title: { fontSize: 22, color: "#333", marginBottom: 10, fontFamily: 'Craft' },
-  subtitle: { fontSize: 14, color: "#666", textAlign: "center", lineHeight: 22, marginBottom: 30, fontFamily: 'Craft' },
-  
-  uploadArea: {
-    width: '100%', height: 180, 
-    borderWidth: 2, borderColor: "#ccc", borderStyle: "dashed", borderRadius: 20,
-    justifyContent: 'center', alignItems: 'center', backgroundColor: "#fff", marginBottom: 20,
-    overflow: 'hidden'
-  },
-  uploadIconCircle: { width: 50, height: 50, backgroundColor: "#f3f4f6", borderRadius: 25, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  uploadText: { fontSize: 16, color: "#333", fontFamily: 'Craft' },
-  uploadSubText: { fontSize: 12, color: "#999", marginTop: 5, fontFamily: 'Craft' },
-  changeImageBtn: { position: 'absolute', bottom: 10, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 15, paddingVertical: 5, borderRadius: 15 },
-
-  dividerContainer: { flexDirection: 'row-reverse', alignItems: 'center', width: '100%', marginBottom: 20 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: '#e5e7eb' },
-  dividerText: { marginHorizontal: 10, color: '#9ca3af', fontFamily: 'Craft', fontSize: 12 },
-
-  manualInputContainer: { width: '100%', marginBottom: 20 },
-  inputLabel: { textAlign: 'right', color: '#333', marginBottom: 8, fontFamily: 'Craft', fontSize: 14 },
-  inputWrapper: { flexDirection: 'row-reverse', alignItems: 'center', borderWidth: 1, borderColor: '#ddd', borderRadius: 12, backgroundColor: '#fff', paddingHorizontal: 15, height: 50 },
-  textInput: { flex: 1, textAlign: 'right', fontFamily: 'Craft', fontSize: 16, color: '#333', height: '100%' },
-  unitText: { color: '#999', fontFamily: 'Craft', marginLeft: 10 },
-
-  calcBtn: {
-    width: '100%', backgroundColor: "#d97706", padding: 15, borderRadius: 12,
-    justifyContent: 'center', alignItems: 'center', marginBottom: 20,
-    shadowColor: "#d97706", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.3, elevation: 4
-  },
-  calcBtnText: { color: "#fff", fontSize: 16, fontFamily: 'Craft' },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 25, borderTopRightRadius: 25, padding: 25, height: '80%' },
-  modalHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, color: '#333', fontFamily: 'Craft' },
-  
-  summaryBox: { flexDirection: 'row-reverse', backgroundColor: '#F9FAFB', borderRadius: 12, padding: 15, marginBottom: 25 },
-  summaryItem: { flex: 1, alignItems: 'center' },
-  summaryLabel: { fontSize: 12, color: '#888', marginBottom: 5, fontFamily: 'Craft' },
-  summaryValue: { fontSize: 18, color: '#d97706', fontFamily: 'Craft' },
-
-  sectionTitle: { fontSize: 18, color: '#333', marginBottom: 15, textAlign: 'right', fontFamily: 'Craft' },
-  costRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
-  costLabel: { fontSize: 15, color: '#555', fontFamily: 'Craft' },
-  costValue: { fontSize: 15, color: '#333', fontFamily: 'Craft' },
-
-  totalBox: { backgroundColor: '#333', borderRadius: 16, padding: 20, marginTop: 20, alignItems: 'center' },
-  totalLabel: { color: '#ccc', fontSize: 14, marginBottom: 5, fontFamily: 'Craft' },
-  totalValue: { color: '#fff', fontSize: 28, marginBottom: 5, fontFamily: 'Craft' },
-  note: { color: '#888', fontSize: 10, fontFamily: 'Craft' },
-
-  actionBtn: { backgroundColor: '#d97706', padding: 15, borderRadius: 12, alignItems: 'center', marginTop: 15 },
-  actionBtnText: { color: '#fff', fontSize: 16, fontFamily: 'Craft' },
+  container: { flex: 1, backgroundColor: '#000' },
+  background: { flex: 1 },
+  scrollContent: { padding: 20, paddingBottom: 50 },
+  header: { alignItems: 'center', marginVertical: 20 },
+  headerTitle: { color: '#fff', fontSize: 22, fontWeight: 'bold', fontFamily: 'Craft' },
+  stepIndicator: { flexDirection: 'row', marginTop: 20, gap: 8 },
+  stepDot: { width: 30, height: 4, backgroundColor: '#333', borderRadius: 2 },
+  stepDotActive: { backgroundColor: '#D4AF37', width: 40 },
+  stepContainer: { gap: 20, marginTop: 20 },
+  sectionTitle: { color: '#D4AF37', fontSize: 18, fontWeight: 'bold', marginBottom: 10, fontFamily: 'Craft', textAlign: 'right' },
+  inputGroup: { gap: 10 },
+  label: { color: '#ccc', fontSize: 14, fontFamily: 'Craft', textAlign: 'right' },
+  input: { backgroundColor: '#1a1a1a', height: 60, borderRadius: 15, paddingHorizontal: 20, color: '#fff', borderWidth: 1, borderColor: '#333', textAlign: 'right', fontFamily: 'Craft', fontSize: 16 },
+  roomsContainer: { flexDirection: 'row', justifyContent: 'space-between', direction: 'rtl' },
+  roomBtn: { width: (width - 70) / 4, height: 50, backgroundColor: '#1a1a1a', borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#333' },
+  activeRoomBtn: { backgroundColor: '#D4AF37', borderColor: '#D4AF37' },
+  roomBtnText: { color: '#fff', fontWeight: 'bold', fontFamily: 'Craft' },
+  activeRoomBtnText: { color: '#000' },
+  nextBtn: { backgroundColor: '#D4AF37', height: 60, borderRadius: 15, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 30, gap: 10 },
+  nextBtnText: { color: '#000', fontSize: 18, fontWeight: 'bold', fontFamily: 'Craft' },
+  levelCard: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: '#1a1a1a', padding: 15, borderRadius: 18, borderWidth: 1, borderColor: '#333', marginBottom: 12 },
+  activeLevelCard: { backgroundColor: '#D4AF37', borderColor: '#D4AF37' },
+  iconBox: { width: 50, height: 50, borderRadius: 12, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', marginLeft: 15 },
+  levelInfo: { flex: 1 },
+  levelTitle: { color: '#fff', fontSize: 16, fontWeight: 'bold', fontFamily: 'Craft', textAlign: 'right', marginBottom: 4 },
+  levelDesc: { color: '#888', fontSize: 11, fontFamily: 'Craft', textAlign: 'right' },
+  activeLevelText: { color: '#000' },
+  btnRow: { flexDirection: 'row-reverse', gap: 15, marginTop: 30 },
+  backBtn: { flex: 1, height: 60, borderRadius: 15, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#333', backgroundColor: '#1a1a1a' },
+  backBtnText: { color: '#fff', fontFamily: 'Craft', fontWeight: 'bold' },
+  estimateBtn: { flex: 2, backgroundColor: '#D4AF37', height: 60, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  estimateBtnText: { color: '#000', fontSize: 16, fontWeight: 'bold', fontFamily: 'Craft' },
+  resultContainer: { alignItems: 'center', paddingTop: 10 },
+  successIcon: { width: 100, height: 100, borderRadius: 50, backgroundColor: 'rgba(212, 175, 55, 0.1)', justifyContent: 'center', alignItems: 'center', marginBottom: 20, borderWidth: 1, borderColor: '#D4AF37' },
+  resultLabel: { color: '#888', fontSize: 16, fontFamily: 'Craft' },
+  resultValue: { color: '#D4AF37', fontSize: 40, fontWeight: 'bold', marginVertical: 10, fontFamily: 'Craft', textShadowColor: 'rgba(212, 175, 55, 0.3)', textShadowOffset: {width: 0, height: 4}, textShadowRadius: 10 },
+  detailsCard: { backgroundColor: '#1a1a1a', width: '100%', padding: 20, borderRadius: 20, marginVertical: 20, borderWidth: 1, borderColor: '#333' },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
+  detailLabel: { color: '#888', fontFamily: 'Craft' },
+  detailVal: { color: '#fff', fontFamily: 'Craft', fontWeight: 'bold' },
+  divider: { height: 1, backgroundColor: '#333', marginVertical: 10 },
+  aiBadge: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 15, backgroundColor: 'rgba(212, 175, 55, 0.1)', padding: 8, borderRadius: 10, alignSelf: 'center' },
+  aiText: { color: '#D4AF37', fontSize: 10, fontFamily: 'Craft', marginRight: 5 },
+  disclaimer: { color: '#555', fontSize: 11, textAlign: 'center', marginTop: 5, fontFamily: 'Craft' },
+  consultBtn: { backgroundColor: '#D4AF37', width: '100%', height: 60, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginTop: 25 },
+  consultBtnText: { color: '#000', fontWeight: 'bold', fontSize: 16, fontFamily: 'Craft' },
+  resetBtn: { marginTop: 20, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  resetBtnText: { color: '#666', fontFamily: 'Craft' },
 });

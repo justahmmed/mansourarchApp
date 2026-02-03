@@ -15,7 +15,8 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mansour.architecture"
+      "bundleIdentifier": "com.mansour.architecture",
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "adaptiveIcon": {
@@ -24,6 +25,9 @@
       },
       "package": "com.mansour.architecture",
       "permissions": [
+        "INTERNET",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
         "INTERNET",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE"
@@ -51,7 +55,9 @@
           ]
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "@react-native-firebase/app",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
@@ -60,6 +66,13 @@
       "eas": {
         "projectId": "c7657c12-6b0d-4c65-a8cb-db38210bbd2e"
       }
+    },
+    "owner": "mansour.arch",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c7657c12-6b0d-4c65-a8cb-db38210bbd2e"
     }
   }
 }

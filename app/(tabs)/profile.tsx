@@ -1,185 +1,211 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  SafeAreaView,
+  Alert,
+  Dimensions,
+  ActivityIndicator,
+  StatusBar
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore'; 
-import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Platform, // 👈 استدعاء مهم عشان نفرق بين الويب والموبايل
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
-} from 'react-native';
-import { auth, db } from '../../firebaseConfig';
+import { useAuth } from '../ctx'; 
+import firestore from '@react-native-firebase/firestore';
 
-const AVATARS = [
-  { id: '1', icon: 'person', color: '#d97706' },
-  { id: '2', icon: 'happy', color: '#10b981' },
-  { id: '3', icon: 'glasses', color: '#3b82f6' },
-  { id: '4', icon: 'woman', color: '#ec4899' },
-  { id: '5', icon: 'man', color: '#8b5cf6' },
-  { id: '6', icon: 'construct', color: '#f59e0b' },
-];
+const { width } = Dimensions.get('window');
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { user, signOut } = useAuth();
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [modalVisible, setModalVisible] = useState(false);
 
+  // جلب بيانات المستخدم الحقيقية
   useEffect(() => {
-    const currentUser = auth.currentUser;
-    if (currentUser) {
-      const unsubscribe = onSnapshot(doc(db, "users", currentUser.uid), (docSnapshot) => {
-        if (docSnapshot.exists()) {
-          setUserData(docSnapshot.data());
-        } else {
-          setUserData({
-            name: currentUser.displayName || "عميلنا الجديد",
-            phoneNumber: currentUser.phoneNumber || currentUser.email,
-            avatarColor: '#d97706',
-            avatarIcon: 'person'
-          });
+    if (user) {
+      const subscriber = firestore()
+        .collection('users')
+        .doc(user.uid)
+        .onSnapshot(documentSnapshot => {
+          setUserData(documentSnapshot.data());
+          setLoading(false);
+        });
+      return () => subscriber();
+    }
+  }, [user]);
+
+  const handleLogout = () => {
+    Alert.alert('تسجيل الخروج', 'هل أنت متأكد أنك تريد تسجيل الخروج؟', [
+      { text: 'إلغاء', style: 'cancel' },
+      { 
+        text: 'خروج', 
+        style: 'destructive',
+        onPress: async () => {
+          await signOut();
+          router.replace('/(auth)/login');
         }
-        setLoading(false);
-      });
-      return () => unsubscribe();
-    } else {
-      setLoading(false);
-    }
-  }, []);
-
-  const handleUpdateAvatar = async (avatarItem: any) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) return;
-    try {
-      await updateDoc(doc(db, "users", currentUser.uid), {
-        avatarColor: avatarItem.color,
-        avatarIcon: avatarItem.icon
-      });
-      setModalVisible(false);
-    } catch (error) {
-      Alert.alert("تنبيه", "يرجى تعديل البيانات أولاً لإنشاء ملفك الشخصي");
-    }
+      },
+    ]);
   };
 
-  // 👇 دالة الخروج (المعدلة لتعمل على الويب والموبايل)
-  const handleLogout = async () => {
-    const performLogout = async () => {
-      try {
-        await signOut(auth);
-        router.replace('/(auth)/login');
-      } catch (error) {
-        console.log(error);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      // 🌐 لو احنا على الويب: استخدم رسالة المتصفح العادية
-      const confirm = window.confirm("هل أنت متأكد أنك تريد تسجيل الخروج؟");
-      if (confirm) {
-        performLogout();
-      }
-    } else {
-      // 📱 لو موبايل: استخدم الـ Alert الشيك
-      Alert.alert("تأكيد الخروج", "هل أنت متأكد أنك تريد تسجيل الخروج؟", [
-        { text: "إلغاء", style: "cancel" },
-        { text: "خروج", style: "destructive", onPress: performLogout }
-      ]);
-    }
-  };
-
-  const MenuRow = ({ title, icon, onPress, isDestructive = false }: any) => (
-    <TouchableOpacity style={styles.menuRow} onPress={onPress}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Ionicons 
-          name={icon} 
-          size={22} 
-          color={isDestructive ? "#ef4444" : "#333"} 
-          style={{ marginLeft: 15 }} 
-        />
-        <Text style={[styles.menuText, isDestructive && { color: '#ef4444' }]}>{title}</Text>
+  const ProfileItem = ({ icon, title, subtitle, onPress, color = "#D4AF37", isLast = false }: any) => (
+    <TouchableOpacity 
+      style={[styles.itemContainer, isLast && { borderBottomWidth: 0 }]} 
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <Ionicons name="chevron-back" size={18} color="#444" />
+      <View style={styles.itemTextContainer}>
+        <Text style={styles.itemTitle}>{title}</Text>
+        {subtitle && <Text style={styles.itemSubtitle}>{subtitle}</Text>}
       </View>
-      <Ionicons name="chevron-back" size={20} color="#ccc" />
+      <View style={[styles.iconBg, { backgroundColor: `${color}15` }]}>
+        <Ionicons name={icon} size={22} color={color} />
+      </View>
     </TouchableOpacity>
   );
 
   if (loading) {
-    return <View style={{flex:1, justifyContent:'center'}}><ActivityIndicator color="#d97706"/></View>;
+      return (
+          <View style={[styles.container, {justifyContent:'center', alignItems:'center'}]}>
+              <ActivityIndicator color="#D4AF37" size="large" />
+          </View>
+      )
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{paddingBottom: 50}}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.avatarWrapper}>
-            <View style={[styles.avatarContainer, { backgroundColor: userData?.avatarColor || '#d97706' }]}>
-                <Ionicons name={userData?.avatarIcon || "person"} size={45} color="#fff" />
-            </View>
-            <View style={styles.editBadge}><Ionicons name="pencil" size={12} color="#fff" /></View>
-        </TouchableOpacity>
-        <Text style={styles.welcomeLabel}>أهلاً بيك يا،</Text>
-        <Text style={styles.nameLabel}>{userData?.name || "عميلنا المميز"}</Text>
-        <Text style={styles.phoneLabel}>{userData?.phoneNumber || "رقم غير مسجل"}</Text>
-      </View>
-
-      <View style={styles.card}>
-        <MenuRow title="تعديل البيانات" icon="settings-outline" onPress={() => router.push('/edit-profile' as any)} />
-        <View style={styles.divider} />
-        <MenuRow title="طلباتي السابقة" icon="document-text-outline" onPress={() => router.push('/(tabs)/my-requests' as any)} />
-        <View style={styles.divider} />
-        <MenuRow title="الإشعارات" icon="notifications-outline" onPress={() => router.push('/notifications' as any)} />
-        <View style={styles.divider} />
-        <MenuRow title="تغيير كلمة المرور" icon="lock-closed-outline" onPress={() => router.push('/change-password' as any)} />
-        <View style={styles.divider} />
-        <MenuRow title="تسجيل خروج" icon="log-out-outline" isDestructive={true} onPress={handleLogout} />
-      </View>
-
-      <Text style={styles.versionText}>الإصدار 1.0.0</Text>
-
-      <Modal animationType="slide" transparent={true} visible={modalVisible} onRequestClose={() => setModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-                <Text style={styles.modalTitle}>اختر صورتك الجديدة 🎨</Text>
-                <View style={styles.avatarsGrid}>
-                    {AVATARS.map((item) => (
-                        <TouchableOpacity key={item.id} style={[styles.avatarOption, { backgroundColor: item.color }]} onPress={() => handleUpdateAvatar(item)}>
-                            <Ionicons name={item.icon as any} size={32} color="#fff" />
-                        </TouchableOpacity>
-                    ))}
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient colors={['#000', '#1a1a1a']} style={styles.background}>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          
+          {/* 1. Profile Header */}
+          <View style={styles.header}>
+            <View style={styles.avatarWrapper}>
+                {/* استخدام صورة افتراضية لو مفيش صورة */}
+                <View style={styles.avatarPlaceholder}>
+                    <Text style={styles.avatarText}>{userData?.name?.charAt(0) || 'U'}</Text>
                 </View>
-                <TouchableOpacity style={styles.closeBtn} onPress={() => setModalVisible(false)}>
-                    <Text style={styles.closeBtnText}>إغلاق</Text>
-                </TouchableOpacity>
+              <TouchableOpacity style={styles.editBadge} onPress={() => router.push('/edit-profile')}>
+                <Ionicons name="pencil" size={14} color="#000" />
+              </TouchableOpacity>
             </View>
-        </View>
-      </Modal>
-    </ScrollView>
+            <Text style={styles.userName}>{userData?.name || 'مستخدم جديد'}</Text>
+            {/* عرضنا المحافظة بدل الإيميل عشان يبقى أنسب */}
+            <Text style={styles.userEmail}>{userData?.governorate || 'مصر'}</Text> 
+            <Text style={styles.userPhone}>{userData?.phone || 'رقم الهاتف غير مسجل'}</Text>
+            
+            {/* Quick Stats */}
+            <View style={styles.statsRow}>
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>--</Text>
+                <Text style={styles.statLabel}>طلباتي</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{userData?.isPremium ? 'VIP' : 'Free'}</Text>
+                <Text style={styles.statLabel}>العضوية</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 2. Settings Groups */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>إعدادات الحساب</Text>
+            <View style={styles.card}>
+              <ProfileItem 
+                icon="person-outline" 
+                title="تعديل الملف الشخصي" 
+                subtitle="الاسم، رقم الهاتف، المحافظة"
+                onPress={() => router.push('/edit-profile')}
+              />
+              <ProfileItem 
+                icon="lock-closed-outline" 
+                title="تغيير كلمة المرور" 
+                onPress={() => router.push('/change-password')}
+              />
+              <ProfileItem 
+                icon="notifications-outline" 
+                title="التنبيهات" 
+                isLast={true}
+                onPress={() => router.push('/notifications')}
+              />
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>الدعم والمساعدة</Text>
+            <View style={styles.card}>
+              <ProfileItem 
+                icon="help-circle-outline" 
+                title="الأسئلة الشائعة" 
+                onPress={() => router.push('/pages/faq'as any)} // ✅ تم الربط
+              />
+              <ProfileItem 
+                icon="chatbubble-ellipses-outline" 
+                title="تواصل معنا" 
+                onPress={() => router.push('/pages/contact'as any)} // ✅ تم الربط
+              />
+              <ProfileItem 
+                icon="information-circle-outline" 
+                title="عن Mansour.Arch للديكور" 
+                isLast={true}
+                onPress={() => router.push('/pages/about'as any)} // ✅ تم الربط
+              />
+            </View>
+          </View>
+
+          {/* 3. Logout Button */}
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={22} color="#e74c3c" />
+            <Text style={styles.logoutText}>تسجيل الخروج</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.versionText}>النسخة 1.0.0</Text>
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      </LinearGradient>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9fafb', padding: 20 },
-  header: { alignItems: 'center', marginTop: 40, marginBottom: 30 },
+  container: { flex: 1, backgroundColor: '#000' },
+  background: { flex: 1 },
+  header: { alignItems: 'center', paddingVertical: 40 },
+  
   avatarWrapper: { position: 'relative', marginBottom: 15 },
-  avatarContainer: { width: 100, height: 100, borderRadius: 50, justifyContent: 'center', alignItems: 'center', borderWidth: 4, borderColor: '#fff', shadowColor: "#000", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.1, elevation: 5 },
-  editBadge: { position: 'absolute', bottom: 5, right: 0, backgroundColor: '#333', width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff' },
-  welcomeLabel: { fontSize: 14, color: '#6b7280', fontFamily: 'Craft', marginBottom: 5 },
-  nameLabel: { fontSize: 22, color: '#d97706', fontFamily: 'Craft', fontWeight: 'bold', marginBottom: 5 },
-  phoneLabel: { fontSize: 14, color: '#9ca3af', fontFamily: 'Craft' },
-  card: { backgroundColor: 'white', borderRadius: 20, paddingVertical: 5, paddingHorizontal: 5, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
-  menuRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 18, paddingHorizontal: 15 },
-  menuText: { fontSize: 16, color: '#374151', fontFamily: 'Craft', textAlign: 'right' },
-  divider: { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 15 },
-  versionText: { textAlign: 'center', color: '#9ca3af', marginTop: 30, fontSize: 12, fontFamily: 'Craft' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 25, borderTopRightRadius: 25, padding: 25, alignItems: 'center' },
-  modalTitle: { fontSize: 18, fontFamily: 'Craft', marginBottom: 25, color: '#333' },
-  avatarsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 20, marginBottom: 25 },
-  avatarOption: { width: 65, height: 65, borderRadius: 35, justifyContent: 'center', alignItems: 'center', elevation: 3 },
-  closeBtn: { paddingVertical: 12, paddingHorizontal: 40, backgroundColor: '#f3f4f6', borderRadius: 15 },
-  closeBtnText: { fontFamily: 'Craft', color: '#666', fontWeight: 'bold' }
+  avatarPlaceholder: { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: '#D4AF37', backgroundColor: '#333', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontSize: 40, color: '#D4AF37', fontFamily: 'Craft', fontWeight: 'bold' },
+  
+  editBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#D4AF37', width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#000' },
+  
+  userName: { color: '#fff', fontSize: 22, fontWeight: 'bold', fontFamily: 'Craft' },
+  userEmail: { color: '#666', fontSize: 14, marginTop: 5, fontFamily: 'Craft' },
+  userPhone: { color: '#888', fontSize: 14, marginTop: 2, fontFamily: 'Craft' },
+  
+  statsRow: { flexDirection: 'row', backgroundColor: '#1a1a1a', borderRadius: 20, padding: 20, marginTop: 25, width: width - 80, justifyContent: 'space-around', borderWidth: 1, borderColor: '#333' },
+  statItem: { alignItems: 'center' },
+  statValue: { color: '#D4AF37', fontSize: 18, fontWeight: 'bold', fontFamily: 'Craft' },
+  statLabel: { color: '#888', fontSize: 12, marginTop: 4, fontFamily: 'Craft' },
+  statDivider: { width: 1, height: '100%', backgroundColor: '#333' },
+
+  section: { paddingHorizontal: 20, marginTop: 30 },
+  sectionTitle: { color: '#888', fontSize: 14, fontWeight: 'bold', marginBottom: 15, marginRight: 10, fontFamily: 'Craft', textAlign: 'right' },
+  card: { backgroundColor: '#1a1a1a', borderRadius: 25, overflow: 'hidden', borderWidth: 1, borderColor: '#333' },
+  
+  itemContainer: { flexDirection: 'row', alignItems: 'center', padding: 15, borderBottomWidth: 1, borderBottomColor: '#252525' },
+  iconBg: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginLeft: 15 },
+  itemTextContainer: { flex: 1, alignItems: 'flex-end' },
+  itemTitle: { color: '#fff', fontSize: 15, fontWeight: '600', fontFamily: 'Craft' },
+  itemSubtitle: { color: '#666', fontSize: 12, marginTop: 2, fontFamily: 'Craft' },
+
+  logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 40, marginHorizontal: 20, height: 55, borderRadius: 15, backgroundColor: 'rgba(231, 76, 60, 0.1)', borderWidth: 1, borderColor: 'rgba(231, 76, 60, 0.2)' },
+  logoutText: { color: '#e74c3c', fontSize: 16, fontWeight: 'bold', marginLeft: 10, fontFamily: 'Craft' },
+  versionText: { color: '#333', textAlign: 'center', marginTop: 20, fontSize: 12, fontFamily: 'Craft' },
 });
